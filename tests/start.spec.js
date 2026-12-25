@@ -36,3 +36,32 @@ test('a slow download says what it is still waiting for, then the campus opens',
   await expect(page.locator('#loading span')).toHaveText('Still downloading the ground heights…', { timeout: 30000 })
   await expect(page.locator('#loading')).toHaveCount(0, { timeout: 240000 })
 })
+
+// Anything else that stops the start is caught by the page itself, which
+// shows the reason. Before, the visitor was left on the first line for good.
+test('an error while the game starts is shown with its reason', async ({ page }) => {
+  await page.route(/assets\/index-[\w-]+\.js$/, (route) =>
+    route.fulfill({ contentType: 'text/javascript', body: 'throw new Error("A part is missing: gearbox")' }),
+  )
+  await page.goto('./')
+  await expect(page.locator('#loading span')).toHaveText('The campus could not start. Reload to try again.')
+  await expect(page.locator('#why')).toHaveText('A part is missing: gearbox')
+  await expect(page.getByRole('link', { name: 'Reload campus' })).toBeVisible()
+})
+
+test('a game script that does not arrive is reported', async ({ page }) => {
+  await page.route(/assets\/index-[\w-]+\.js$/, (route) => route.abort())
+  await page.goto('./')
+  await expect(page.locator('#loading span')).toHaveText('The campus could not start. Reload to try again.')
+  await expect(page.locator('#why')).toHaveText('Part of the game did not download.')
+  await expect(page.getByRole('link', { name: 'Reload campus' })).toBeVisible()
+})
+
+test('a good start shows no failure, and a later error leaves the campus open', async ({ page }) => {
+  await page.goto('./')
+  await expect(page.locator('#loading')).toHaveCount(0, { timeout: 240000 })
+  // Once the campus is open, a later error does not bring the loading screen back.
+  await page.evaluate(() => window.dispatchEvent(new ErrorEvent('error', { message: 'late' })))
+  await expect(page.locator('#loading')).toHaveCount(0)
+})
+

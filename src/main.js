@@ -60,8 +60,10 @@ const roomReady = roomHost && !localRooms && waitForRooms(roomHost, window, () =
 let slow
 function halt(message, error) {
   clearTimeout(slow)
+  // The page's own catch-all leaves a start that has given its reason alone.
+  $('#loading').dataset.stopped = 'named'
   $('#loading span').textContent = message
-  $('#retry').hidden = false
+  offerReload()
   throw error
 }
 const pending = new Set()

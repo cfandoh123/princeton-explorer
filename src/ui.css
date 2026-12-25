@@ -67,6 +67,14 @@ svg {
   line-height: 1.45;
   text-wrap: balance;
 }
+#why {
+  max-width: min(460px, 88vw);
+  margin: 0 auto;
+  color: #9fb2c4;
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
 #retry a {
   margin: 5px 8px;
   color: #ffb680;

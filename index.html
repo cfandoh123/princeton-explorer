@@ -18,6 +18,7 @@
     <div id="loading" role="status">
       <strong>Princeton Explorer</strong>
       <span>Loading the campus…</span>
+      <small id="why" hidden></small>
       <div id="retry" hidden>
         <a href="./">Reload campus</a>
         <a href="?restore=previous" hidden>Open previous offline copy</a>
@@ -26,9 +27,10 @@
     </div>
     <script>
       // Stay usable even if the main module failed before it could draw the menu.
-      setTimeout(() => {
+      function offerReload() {
         const retry = document.getElementById('retry')
-        if (!retry) return
+        if (!retry || retry.dataset.ready) return
+        retry.dataset.ready = 1
         retry.hidden = false
         const url = new URL(location.href)
         url.searchParams.delete('restore')
@@ -46,7 +48,29 @@
           restore.hidden = false
         }
         worker.postMessage('campus-editions', [port2])
-      }, 16000)
+      }
+      setTimeout(offerReload, 16000)
+      // Whatever stops the start, say so here instead of waiting on the first
+      // line for ever. The reason is shown so a visitor can pass it on.
+      function startStopped(event) {
+        const loading = document.getElementById('loading')
+        // Once the campus is open, or the game has given its own reason, leave it.
+        if (!loading || loading.dataset.stopped) return
+        const script = event.target && event.target.tagName === 'SCRIPT'
+        // A picture or a font that did not arrive does not stop the game.
+        if (event.type === 'error' && !script && !(event instanceof ErrorEvent)) return
+        const reason = event.reason ?? event.error ?? event.message
+        loading.dataset.stopped = 'start'
+        loading.querySelector('span').textContent = 'The campus could not start. Reload to try again.'
+        const why = document.getElementById('why')
+        why.textContent = script
+          ? 'Part of the game did not download.'
+          : String((reason && reason.message) || reason || 'No reason was given.').slice(0, 240)
+        why.hidden = false
+        offerReload()
+      }
+      addEventListener('error', startStopped, true)
+      addEventListener('unhandledrejection', startStopped)
     </script>
     <canvas id="world"></canvas>
     <div id="hud"></div>
