@@ -1,4 +1,5 @@
 import { grain, joints } from './grain'
+import { depthOf, laidPars, laidUniforms, onLayer } from './masonry'
 import { receiveBikeShadow } from './bikeShadow'
 import * as T from 'three'
 
@@ -231,6 +232,7 @@ export function glazing(shader) {
   receiveBikeShadow(shader, 'pointOnWall')
   shader.uniforms.grain = { value: grain() }
   shader.uniforms.environmentStrip = { value: environment() }
+  laidUniforms(shader)
   const io = 'varying float pane; varying vec3 pointOnWall; varying vec3 sash;\n'
   shader.vertexShader =
     io +
@@ -268,58 +270,76 @@ export function glazing(shader) {
   shader.fragmentShader =
     io +
     joints +
+    laidPars +
     'uniform sampler2D grain,environmentStrip;\n' +
     shader.fragmentShader.replace(
-      '#include <opaque_fragment>',
-      `
+      '#include <normal_fragment_maps>',
+      `#include <normal_fragment_maps>
+ // The wall as built, before any relief turns it.
  vec3 worldN=normalize(normal*mat3(viewMatrix));
- vec3 eyeRay=normalize(pointOnWall-cameraPosition);
  float dist=length(vViewPosition);
  float detail=1.-smoothstep(24.,105.,dist);
  // Metres along the wall and up it, whatever the wall's bearing.
  vec2 bearing=abs(worldN.y)<.74 ? normalize(vec2(-worldN.z,worldN.x)+vec2(1e-5,0.)) : vec2(.933,.97);
  vec2 wall=vec2(dot(pointOnWall.xz,bearing),pointOnWall.y);
  vec2 st=mix(wall,pointOnWall.xz,step(.74,abs(worldN.y)));
+ // Laid stone, brick and slate each read their own baked picture: which
+ // one, where on it, and how far its faces stand out.
+ vec3 lay=vec3(st,-1.);
+ float deep=0.;
+ if(pane>21.5){
+   lay=${onLayer('ashlar', 'st')};
+   deep=${depthOf('ashlar')};
+ }else if(pane>20.5){
+   // Along the eaves and down the slope, whichever way the roof faces.
+   vec2 slope=worldN.xz/max(.001,length(worldN.xz));
+   if(dot(slope,slope)<.5)slope=vec2(0.,1.);
+   vec2 roof=vec2(dot(pointOnWall.xz,vec2(slope.y,-slope.x)),
+                  dot(pointOnWall.xz,slope)/max(.4,abs(worldN.y)));
+   lay=${onLayer('slate', 'roof')};
+   deep=${depthOf('slate')};
+ }else if(pane>19.5){
+   lay=${onLayer('rubble', 'st')};
+   deep=${depthOf('rubble')};
+ }else if(pane>14.5&&pane<15.5){
+   lay=${onLayer('brick', 'st')};
+   deep=${depthOf('brick')};
+ }
+ vec4 block=texture(masonry,vec3(lay.xy,max(lay.z,0.)));
+ float tone=2.*block.r-1.004,warm=2.*block.g-1.004;
+ if(lay.z>-.5&&relief>0.)
+   normal=emboss(normal,-vViewPosition,relief*deep*block.a,faceDirection);
+`,
+    ).replace(
+      '#include <opaque_fragment>',
+      `
+ vec3 eyeRay=normalize(pointOnWall-cameraPosition);
  vec4 weather=texture2D(grain,st*.109);
  vec4 tiny=texture2D(grain,st*.758);
  float fresnel=1.-clamp(abs(dot(eyeRay,worldN)),0.,1.);
  if(pane>21.5){
    // Dressed stone in even courses, each block a little lighter or darker
    // than the next, with fine joints.
-   float row=floor(wall.y/.38);
-   vec2 course=vec2(wall.x/.92+.5*mod(row,2.),wall.y/.38);
-   vec3 tint=texture2D(grain,(floor(course)+.5)/512.).rgb-.5;
-   vec2 footprint=fwidth(course);
-   float visible=1.-smoothstep(.2,.7,max(footprint.x,footprint.y));
    outgoingLight*=1.+detail*(.3*(tiny.r-.5)+.2*(tiny.a-.5))+.2*(weather.a-.5);
-   outgoingLight*=1.+visible*(.22*tint.b-.3*grout(course,.022));
+   outgoingLight*=(1.+.17*tone)*(1.+warm*vec3(.045,.008,-.05));
+   outgoingLight*=1.-.34*block.b;
  }else if(pane>20.5){
-   // Slate courses on a pitched roof, each slate with its own tint.
-   vec2 slope=worldN.xz/max(.001,length(worldN.xz));
-   if(dot(slope,slope)<.5)slope=vec2(0.,1.);
-   vec2 roof=vec2(dot(pointOnWall.xz,vec2(slope.y,-slope.x)),
-                  dot(pointOnWall.xz,slope)/max(.4,abs(worldN.y)));
-   vec2 cell=roof*vec2(3.4,4.8);
-   cell.x+=.5*mod(floor(cell.y),2.);
-   vec3 slate=texture2D(grain,(floor(cell)+.5)/512.).rgb-.5;
-   vec2 footprint=fwidth(cell);
-   float courses=(1.-smoothstep(.25,.75,max(footprint.x,footprint.y)))*(1.-smoothstep(30.,110.,dist));
-   outgoingLight*=1.+courses*(.36*slate.b-.3*grout(cell,.03))+.3*(texture2D(grain,pointOnWall.xz*.021).r-.5);
-   outgoingLight+=outgoingLight*vec3(.12,-.02,-.09)*slate.r*courses;
+   // Slates of uneven width, each with its own tint, lying on the course
+   // below and shading it.
+   outgoingLight*=1.+.42*tone+.3*(texture2D(grain,pointOnWall.xz*.021).r-.5);
+   outgoingLight*=1.+warm*vec3(.13,-.02,-.08);
+   outgoingLight*=1.-.55*block.b;
  }else if(pane>19.5){
-   // Coursed rubble stone. Stones differ in length from course to course
-   // and in colour from one to the next, with lighter mortar between.
-   float row=floor(wall.y/.27);
-   float stretch=.5+.5*fract(sin(row*12.9898)*43758.5453);
-   vec2 course=vec2(wall.x/(.72*stretch)+fract(row*.618)*7.,wall.y/.27);
-   vec3 tint=texture2D(grain,(floor(course)+.5)/512.).rgb-.5;
-   vec2 footprint=fwidth(course);
-   float visible=1.-smoothstep(.2,.7,max(footprint.x,footprint.y));
-   float mortar=grout(course,.045);
+   // Rock-faced stone in courses of uneven height. Most blocks are the
+   // wall's own colour and some are blue-grey, buff or rust. A stone with
+   // a strong colour of its own, such as brownstone, varies less.
+   float strongest=max(vColor.r,max(vColor.g,vColor.b));
+   float plain=1.-smoothstep(.3,.6,(strongest-min(vColor.r,min(vColor.g,vColor.b)))/max(.04,strongest));
    outgoingLight*=1.+detail*(.46*(tiny.r-.5)+.3*(tiny.a-.5))+.26*(weather.a-.5);
-   outgoingLight*=1.+visible*.58*tint.b;
-   outgoingLight+=outgoingLight*vec3(.17,.03,-.14)*tint.r*1.3*visible;
-   outgoingLight=mix(outgoingLight,outgoingLight*vec3(1.3,1.28,1.22),mortar*.5*visible);
+   outgoingLight*=(1.+.32*tone)*(1.+warm*mix(.35,1.,plain)*vec3(.2,.03,-.17));
+   // Lime mortar, paler than any of the stone.
+   outgoingLight=mix(outgoingLight,
+     outgoingLight*(.4+.6*vec3(.58,.55,.47)/max(vColor.rgb,vec3(.04))),.85*block.b);
  }else if(pane>18.5){
    // The orange cloth transmits warm daylight to its shaded underside.
    // Follow the visible normal on these open, double-sided canopies.
@@ -344,14 +364,11 @@ export function glazing(shader) {
  }else if(pane>15.5){
    outgoingLight*=1.+detail*(.63*(tiny.r-.5)+.72*(tiny.a-.5)+.52*(weather.r-.5));
  }else if(pane>14.5){
-   vec2 cell=wall/vec2(.211,.089);
-   cell.x+=.5*mod(floor(cell.y),2.);
-   float tint=texture2D(grain,(floor(cell)+.5)/512.).b-.5;
-   float joints=grout(cell,.052);
-   outgoingLight*=1.+.384*tint+.28*(tiny.a-.5);
+   // Brick, each a little different from the next.
+   outgoingLight*=(1.+.3*tone+.28*(tiny.a-.5))*(1.+warm*vec3(.07,0.,-.06));
    // Pale mortar, whatever the colour of the brick.
    vec3 mortar=outgoingLight*(.45+.55*vec3(.5,.47,.41)/max(vColor.rgb,vec3(.04)));
-   outgoingLight=mix(outgoingLight,mortar,joints*.5*detail);
+   outgoingLight=mix(outgoingLight,mortar,.8*block.b);
  }else if(pane>13.5){
    vec3 ray=reflect(eyeRay,worldN);
    vec2 uv=vec2(.5+atan(ray.z,ray.x)*.159155,.5+.78*ray.y);

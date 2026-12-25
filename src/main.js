@@ -12,6 +12,7 @@ import { assemble, yieldTask } from './loadSlices'
 import { ranges } from './distance'
 import { campusShaders, photographicLight, viewShaders } from './light'
 import { sunShadows } from './shadows'
+import { surfaces } from './masonry'
 import { waterEdges } from './water'
 import { fieldOfView } from './lens'
 import { soundtrack } from './music'
@@ -150,6 +151,9 @@ function loadingStep(label) {
 }
 await loadingStep('Shaping the terrain…')
 let shaders
+// Phones take the smaller pictures of stone, brick, slate and paving.
+if (compact) surfaces.size = 512
+surfaces.relief.value = lightweight(graphics.level) ? 0 : 1
 const ground = await build(scene, data, terrain, compact, loadingStep, (mesh) => {
   shaders = expose.prepareGround(mesh, scene, cam, lightweight(graphics.level))
 })
@@ -208,6 +212,7 @@ function applyGraphics() {
   renderer.shadowMap.needsUpdate = true
   shadows.refresh(level)
   expose.quality(level)
+  surfaces.relief.value = low ? 0 : 1
   canvas.dataset.quality = level
   canvas.dataset.preference = graphics.choice
   const label = profiles[level].name
@@ -1160,7 +1165,7 @@ if (!dialog.open && new URLSearchParams(location.search).get('photo') === '1') p
 frame(last)
 startup = performance.now()
 // A page test or a console can read where the visitor is and what was built.
-window.explorer = { p, census: ground.census, get mode() { return mode }, rooms, games: play, get social() { return social }, shadows }
+window.explorer = { p, census: ground.census, get mode() { return mode }, rooms, games: play, get social() { return social }, shadows, surfaces }
 $('#loading').remove()
 if (import.meta.env.PROD && !localRooms) saveCampus()
 if (roomReady) roomReady.then(async (available) => {

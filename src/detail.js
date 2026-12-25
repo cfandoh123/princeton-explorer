@@ -4,6 +4,7 @@ import { grain } from './grain'
 import { receiveBikeShadow } from './bikeShadow'
 import { air } from './weather'
 import { frame } from './place'
+import { depthOf, laidPars, laidUniforms, onLayer } from './masonry'
 
 // Blend distant blocks into the atmosphere without hiding the skyline.
 export function haze(shader) {
@@ -32,9 +33,10 @@ export function soil(map, planting, poolsMap, nightLight) {
     s.uniforms.night = nightLight
     s.uniforms.planting = { value: planting }
     s.uniforms.grain = { value: grain() }
+    laidUniforms(s)
     s.vertexShader = 'varying vec3 terrainPoint;\n' + s.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\nterrainPoint=position;')
-    s.fragmentShader = poolShader +
+    s.fragmentShader = poolShader + laidPars +
       'uniform bool wetPass; uniform sampler2D rainField; uniform vec3 tile,skylight,sunward; uniform float damp,airTime,rainfall;\n' +
       'varying vec3 terrainPoint; uniform sampler2D planting, grain; uniform float night;\n' +
       s.fragmentShader.replace(
@@ -62,14 +64,13 @@ export function soil(map, planting, poolsMap, nightLight) {
    float water=smoothstep(.03,.12,base.b-base.r)*smoothstep(-.03,.03,base.b-base.g);
    float hardMask=(1.-lawnMask)*(1.-water);
    float weather=coarse.a-.5;
-   // Slabs on the walks. Roads and car parks keep a finer aggregate.
-   vec2 slab=metres/vec2(1.22,.61);
-   slab.x+=.5*mod(floor(slab.y),2.);
-   vec2 q=abs(fract(slab)-.5);
-   float seam=(1.-smoothstep(.45,.49,max(q.x,q.y)))<.5?1.:0.;
-   seam*=pavement*hardMask*(1.-smoothstep(9.,34.,dist));
-   float stone=texture2D(grain,(floor(slab)+.5)/512.).b-.5;
-   base*=1.+hardMask*(.4*(flecks.r-.5)*sharp+.11*weather)+pavement*hardMask*sharp*(.16*stone-.2*seam);
+   // Bluestone flags on the walks, each its own shade of blue-grey or buff,
+   // with dark joints. Roads and car parks keep a finer aggregate.
+   vec4 flag=texture(masonry,${onLayer('flags', 'metres')});
+   float flagged=pavement*hardMask;
+   base*=1.+hardMask*(.4*(flecks.r-.5)*sharp+.11*weather);
+   // The plan paints every walk a pale cream. Bluestone is darker and cooler.
+   base*=mix(vec3(1.),vec3(.74,.79,.86)*(1.+.24*(2.*flag.r-1.004))*(1.+(2.*flag.g-1.004)*vec3(.1,.02,-.09))*(1.-.5*flag.b),flagged);
    float blades=1.+.96*(flecks.g-.5)+.61*(patches.g-.5)+.42*(patches.a-.5)+.37*(coarse.a-.5);
    vec3 grassColor=vec3(.78,.795,.715)*blades;
    grassColor+=vec3(.24,.075,-.09)*weather;
@@ -103,7 +104,14 @@ export function soil(map, planting, poolsMap, nightLight) {
    film=max(film,water*.8);
    diffuseColor.rgb=base;
   `,
-      ).replace('#include <opaque_fragment>', `
+      ).replace('#include <normal_fragment_maps>', `
+        #include <normal_fragment_maps>
+        // Flags stand a little proud of their joints, and a lawn is tufted.
+        if(relief>0.){
+          float lift=flagged*${depthOf('flags')}*flag.a+lawnMask*sharp*(.012*flecks.g+.03*patches.g);
+          normal=emboss(normal,-vViewPosition,relief*lift,faceDirection);
+        }
+      `).replace('#include <opaque_fragment>', `
         float pool=poolLight(terrainPoint);
         outgoingLight+=night*pool*diffuseColor.rgb*poolColor(terrainPoint);
         float coat=0.;

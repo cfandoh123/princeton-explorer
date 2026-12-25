@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 
 // The light and lens of the heavier graphics levels: a second, wide shadow
 // picture and a glow around bright things. Phones and the lighter levels
-// must not pay for either.
+// must not pay for either. The same levels give laid stone its relief.
 
 async function open(page, quality) {
   const errors = []
@@ -43,6 +43,9 @@ const wide = (page) =>
     return { on: light.visible, drawn: !!light.shadow.map && !light.shadow.needsUpdate, size: light.shadow.mapSize.x, reach: reach < 640 ? 600 : Math.round(reach) }
   })
 const sizes = (page) => page.evaluate(() => Object.fromEntries(window.drawnSizes))
+// Whether stone, brick, slate and paving stand out from their joints, and
+// how many pixels across each of their pictures is.
+const stone = (page) => page.evaluate(() => [window.explorer.surfaces.relief.value, window.explorer.surfaces.made])
 const choose = (page, level) =>
   page.evaluate((value) => {
     document.querySelector('#settings').click()
@@ -56,6 +59,7 @@ test('High draws the wide shadow picture and the glow, and Low draws neither', a
   const errors = await open(page, 'high')
   await expect.poll(() => wide(page), { timeout: 60000 }).toEqual({ on: true, drawn: true, size: 2048, reach: 600 })
   await expect(page.locator('#world')).toHaveAttribute('data-quality', 'high')
+  expect(await stone(page)).toEqual([1, 1024])
   // The glow halves the picture five times on High.
   const picture = await page.evaluate(() => {
     const canvas = document.querySelector('#world')
@@ -82,6 +86,7 @@ test('High draws the wide shadow picture and the glow, and Low draws neither', a
   await choose(page, 'low')
   await expect(page.locator('#world')).toHaveAttribute('data-quality', 'low')
   await expect.poll(async () => (await wide(page)).on, { timeout: 30000 }).toBe(false)
+  expect(await stone(page)).toEqual([0, 1024])
   await page.evaluate(() => window.drawnSizes.clear())
   await page.keyboard.down('ArrowUp')
   await page.waitForTimeout(2500)
@@ -93,7 +98,24 @@ test('High draws the wide shadow picture and the glow, and Low draws neither', a
   // And back: the pictures return without a reload.
   await choose(page, 'balanced')
   await expect.poll(() => wide(page), { timeout: 90000 }).toEqual({ on: true, drawn: true, size: 2048, reach: 600 })
+  expect(await stone(page)).toEqual([1, 1024])
   expect(errors).toEqual([])
+})
+
+test('a phone takes the smaller pictures of stone, without relief', async ({ browser }) => {
+  const context = await browser.newContext({
+    userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36',
+    viewport: { width: 390, height: 780 },
+    hasTouch: true,
+  })
+  const page = await context.newPage()
+  const errors = await open(page, 'auto')
+  await expect(page.locator('#world')).toHaveAttribute('data-quality', 'low')
+  expect(await stone(page)).toEqual([0, 512])
+  // Walls and paving are still drawn from the pictures: let a few frames pass.
+  await page.waitForTimeout(1500)
+  expect(errors).toEqual([])
+  await context.close()
 })
 
 test('the wide picture widens in flight and is not drawn after dark', async ({ page }) => {
