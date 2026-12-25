@@ -67,7 +67,7 @@ The bonfire and the field goal are also offered when you walk onto Cannon Green 
 
 ## Sky, time and weather
 
-The clock button opens **Sky & time**. Follow live Princeton time, jump to afternoon, sunset or night, or set any date from 1900 to 2100 and speed time up. **Weather & sound** changes the clouds, rain and wind. For stargazing, choose **Night**, turn on **Dark sky** and the star, planet and constellation names, and open the **Telescope**.
+The clock button opens **Sky & time**. Follow live Princeton time, jump to afternoon, sunset or night, or set any date from 1900 to 2100 and speed time up. After dark, windows light up and lamp posts light the walks. **Weather & sound** changes the clouds, rain and wind. For stargazing, choose **Night**, turn on **Dark sky** and the star, planet and constellation names, and open the **Telescope**.
 
 ## Play together
 

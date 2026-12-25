@@ -1,6 +1,6 @@
 import { test, expect } from 'vitest'
 import { laid, layerCount, lay, masonryPixels } from '../src/masonryPixels'
-import { depthOf, onLayer } from '../src/masonry'
+import { depthOf, laidPars, onLayer, tileOf } from '../src/masonry'
 
 // Small pictures keep the tests quick. The layout is the same at any size.
 const size = 256
@@ -147,9 +147,23 @@ test('the pictures come out the same every time, at any size', () => {
 test('the shaders are told where each layer is and how deep', () => {
   expect(onLayer('flags', 'metres')).toBe('vec3(metres/vec2(9.6,9.6),4.)')
   expect(onLayer('brick', 'st')).toBe('vec3(st/vec2(5.064,4.272),2.)')
+  expect(tileOf('brick')).toBe('vec2(5.064,4.272)')
+  expect(tileOf('slate')).toBe(`vec2(${laid.slate.width},${laid.slate.height})`)
   expect(new Set(names.map((name) => laid[name].layer))).toEqual(new Set([0, 1, 2, 3, 4]))
   for (const name of names) {
     expect(Number(depthOf(name))).toBeGreaterThan(0.004)
     expect(Number(depthOf(name))).toBeLessThan(0.05)
   }
+})
+
+test('relief reads its slope from the picture, never from one dot to the next on screen', () => {
+  // The slope of a height taken between neighbouring dots on screen steps
+  // in blocks of four dots and speckles thin joints. The height picture is
+  // read again a pixel further on instead.
+  expect(laidPars).toContain('vec2 climb(')
+  expect(laidPars).toContain('vec3 tilt(')
+  expect(laidPars).toContain('textureSize(masonry,0)')
+  expect(laidPars).not.toMatch(/dFd[xy]\(h\)/)
+  // Only where a point lies, in space and on the surface, is compared across dots.
+  expect([...laidPars.matchAll(/dFd[xy]\((\w+)\)/g)].map((found) => found[1]).sort()).toEqual(['at', 'at', 'p', 'p'])
 })

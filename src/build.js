@@ -15,6 +15,7 @@ import { chimneys, dormers, gableEnds, gableWall, roof } from './roofs'
 import { arch, crownOf, turret } from './gothic'
 import { fountains, sculpture, special } from './landmarks'
 import { canopySpacing, plantingMask } from './planting'
+import { campusLamps, lampPost } from './lamps'
 import { plantingField } from './surfaceBake'
 import { isStreet } from './streets'
 import { bounds, buildingIndex, inside, nearLine } from './geo'
@@ -47,7 +48,8 @@ architecture.onBeforeCompile = (shader) => {
     poolShader + 'uniform float lamps; varying float glow;\n' +
     shader.fragmentShader.replace(
       '#include <opaque_fragment>',
-      'outgoingLight+=lamps*max(0.,glow)*vec3(1.,.58,.235);\n#include <opaque_fragment>',
+      // `shaded` keeps the light on the surface before a lit window's own glow.
+      'vec3 shaded=outgoingLight;\noutgoingLight+=lamps*max(0.,glow)*vec3(1.,.58,.235);\n#include <opaque_fragment>',
     )
   glazing(shader)
 }
@@ -402,7 +404,7 @@ function plant(b, o, f) {
   }
 }
 
-async function landscape(scene, data, ground, g, steps, compact, pause, prepare) {
+async function landscape(scene, data, ground, g, steps, compact, pause, prepare, paved) {
   const buildingAt = buildingIndex(data.buildings)
   const canvas = document.createElement('canvas')
   // Scale the backing store before allocating the planting mask and readbacks.
@@ -460,7 +462,6 @@ async function landscape(scene, data, ground, g, steps, compact, pause, prepare)
   const planting = plantingField(ctx)
   await pause('Planting the trees…')
 
-  const paved = plantingMask(data)
   const trees = []
   const crowded = canopySpacing(trees, 3.4)
   function grow(x, z, kind, height, conifer, crown) {
@@ -627,6 +628,11 @@ export async function build(scene, data, terrain, compact, pause, prepare) {
   const decor = new Batch(steps, fixtures)
   decor.posts = []
   const flights = mappedStairs(decor, data, survey, ground)
+  // Lamp posts beside the walks on the University's grounds, clear of
+  // paving, water and buildings.
+  const paved = plantingMask(data)
+  const lamps = campusLamps(data, paved)
+  for (const [x, z] of lamps) lampPost(decor, x, ground(x, z), z)
   const pools = new Batch()
   water(pools, data, ground)
   if (pools.count) {
@@ -635,7 +641,7 @@ export async function build(scene, data, terrain, compact, pause, prepare) {
     scene.add(sheet)
   }
   await pause()
-  const trees = await landscape(scene, data, ground, g, steps, compact, pause, prepare)
+  const trees = await landscape(scene, data, ground, g, steps, compact, pause, prepare, paved)
   await pause('Lighting the campus…')
   if (fixtures.length) poolsMap.value = lightMap(fixtures, ground, [...chunks.values(), decor], compact)
   else {
@@ -653,7 +659,7 @@ export async function build(scene, data, terrain, compact, pause, prepare) {
   }
   finishes.value = table.texture()
   return Object.assign(walkingSurface(ground, steps), {
-    contacts, benches, chairs: [], survey, census: { trees, flights, buildings: data.buildings.length },
+    contacts, benches, chairs: [], survey, census: { trees, flights, buildings: data.buildings.length, lamps: lamps.length },
   })
 }
 

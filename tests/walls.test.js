@@ -2,7 +2,7 @@ import { test, expect } from 'vitest'
 import { fabric, facade, familyNames, parapet, partFabric } from '../src/walls'
 import { gableEnds, roof } from '../src/roofs'
 import { arch, crownOf } from '../src/gothic'
-import { masonry, roofing } from '../src/glazing'
+import { glassTones, isWindow, leadedTones, masonry, reflects, roofing, sashTones } from '../src/glazing'
 import { bounds } from '../src/geo'
 
 // Outer rings run with negative area in the x,z plane, as the map data does.
@@ -233,4 +233,31 @@ test('an arch runs from springing to springing over its crown', () => {
   // A round arch rises half its span and an equilateral one about seven eighths of it.
   expect(crownOf(3, .5)).toBeCloseTo(1.5, 9)
   expect(crownOf(3, 1)).toBeCloseTo(3 * Math.sqrt(3) / 2, 9)
+})
+
+test('Gothic halls have leaded lights, Georgian halls and houses have sashes, the rest plate glass', () => {
+  const glassOf = (family) => fabric(building(bar, { style: [family, 'argillite', 'limestone', 'slate', 3.4] })).glass
+  expect(leadedTones).toContain(glassOf('gothic'))
+  for (const family of ['georgian', 'classical', 'house', 'shop']) expect(sashTones, family).toContain(glassOf(family))
+  for (const family of ['brick', 'ribbon', 'glass', 'precast', 'deck', 'colonnade']) expect(glassTones, family).toContain(glassOf(family))
+  // A house the map gives no style still gets sashes.
+  expect(sashTones).toContain(fabric(building(bar, { kind: 'house' })).glass)
+})
+
+test('each kind of glass has its own tones, and all of them are windows', () => {
+  const all = [...glassTones, ...leadedTones, ...sashTones]
+  expect(new Set(all).size).toBe(all.length)
+  const codes = (tones) => [...new Set(tones.map(reflects))]
+  expect(codes(glassTones)).toEqual([1])
+  expect(codes(leadedTones)).toEqual([23])
+  expect(codes(sashTones)).toEqual([24])
+  for (const tone of all) expect(isWindow(reflects(tone)), tone).toBe(true)
+  // The marks of a square window ride above the code and do not change it.
+  expect(isWindow(23 + 32 + 64)).toBe(true)
+  expect(isWindow(24 + 128)).toBe(true)
+  // Stone, brick and slate are not windows.
+  for (const tone of [...masonry.argillite, ...masonry.redbrick, ...roofing.slate]) expect(isWindow(reflects(tone)), tone).toBe(false)
+  // The same building keeps its glass from one visit to the next.
+  const o = building(bar, { style: ['gothic', 'argillite', 'limestone', 'slate', 3.4] })
+  expect(fabric(o).glass).toBe(fabric(o).glass)
 })

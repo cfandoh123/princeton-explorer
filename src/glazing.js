@@ -1,5 +1,5 @@
 import { grain, joints } from './grain'
-import { depthOf, laidPars, laidUniforms, onLayer } from './masonry'
+import { depthOf, laidPars, laidUniforms, onLayer, tileOf } from './masonry'
 import { receiveBikeShadow } from './bikeShadow'
 import * as T from 'three'
 
@@ -219,21 +219,36 @@ export const roofing = {
   membrane: stock(plain, '#a9a7a2', '#9c9a95', '#b3b0a9'),
 }
 export const glassTones = ['#384447', '#374955', '#27343b', '#304047', '#415c6b']
+// Windows with glazing bars, which the shader draws over the glass. Old
+// leaded lights in small quarries on the Gothic halls, and painted sashes
+// of six or twelve panes on Georgian halls, houses and shops.
+const leaded = 23, sashed = 24
+export const leadedTones = stock(leaded, '#2f3b3b', '#33413f', '#2a3537', '#36423e', '#2c393d')
+export const sashTones = stock(sashed, '#384548', '#374a56', '#27353c', '#304148', '#415d6c')
 export function isWindow(value) {
   const pane = value & 31
-  return pane === 1 || pane === 5 || pane === 6 || pane === 7 || pane === 17 || pane === 18
+  return pane === 1 || pane === 5 || pane === 6 || pane === 7 || pane === 17 || pane === 18 ||
+    pane === leaded || pane === sashed
 }
 export const reflects = (color) => finishes.get(color) || 0
 let panorama
 export function environment() {
   return (panorama ??= skyline())
 }
+// How much of a dot `span` wide, centred `at`, lies within `thick` of a
+// line at zero. A bar thinner than a dot then takes its true share of it
+// and fades evenly with distance.
+const barPars = `
+vec2 lineShare(vec2 at,vec2 thick,vec2 span){
+  return clamp((min(at+.5*span,thick)-max(at-.5*span,-thick))/span,0.,1.);
+}
+`
 export function glazing(shader) {
   receiveBikeShadow(shader, 'pointOnWall')
   shader.uniforms.grain = { value: grain() }
   shader.uniforms.environmentStrip = { value: environment() }
   laidUniforms(shader)
-  const io = 'varying float pane; varying vec3 pointOnWall; varying vec3 sash;\n'
+  const io = 'varying float pane; varying float leading; varying vec3 pointOnWall; varying vec3 sash;\n'
   shader.vertexShader =
     io +
     'attribute float glazing;\n' +
@@ -241,6 +256,9 @@ export function glazing(shader) {
       '#include <begin_vertex>',
       `#include <begin_vertex>
        pane=mod(glazing,32.);
+       // Leaded and sashed windows are ordinary glass under their bars.
+       leading=max(0.,pane-22.);
+       if(leading>.5)pane=1.;
        sash=mod(floor(glazing/vec3(64.,128.,32.)),2.);
        pointOnWall=position;`,
     ).replace(
@@ -271,6 +289,7 @@ export function glazing(shader) {
     io +
     joints +
     laidPars +
+    barPars +
     'uniform sampler2D grain,environmentStrip;\n' +
     shader.fragmentShader.replace(
       '#include <normal_fragment_maps>',
@@ -284,11 +303,13 @@ export function glazing(shader) {
  vec2 wall=vec2(dot(pointOnWall.xz,bearing),pointOnWall.y);
  vec2 st=mix(wall,pointOnWall.xz,step(.74,abs(worldN.y)));
  // Laid stone, brick and slate each read their own baked picture: which
- // one, where on it, and how far its faces stand out.
+ // one, where on it, how large one repeat is and how far its faces stand out.
  vec3 lay=vec3(st,-1.);
+ vec2 run=st,tile=vec2(1.);
  float deep=0.;
  if(pane>21.5){
    lay=${onLayer('ashlar', 'st')};
+   tile=${tileOf('ashlar')};
    deep=${depthOf('ashlar')};
  }else if(pane>20.5){
    // Along the eaves and down the slope, whichever way the roof faces.
@@ -296,19 +317,23 @@ export function glazing(shader) {
    if(dot(slope,slope)<.5)slope=vec2(0.,1.);
    vec2 roof=vec2(dot(pointOnWall.xz,vec2(slope.y,-slope.x)),
                   dot(pointOnWall.xz,slope)/max(.4,abs(worldN.y)));
+   run=roof;
    lay=${onLayer('slate', 'roof')};
+   tile=${tileOf('slate')};
    deep=${depthOf('slate')};
  }else if(pane>19.5){
    lay=${onLayer('rubble', 'st')};
+   tile=${tileOf('rubble')};
    deep=${depthOf('rubble')};
  }else if(pane>14.5&&pane<15.5){
    lay=${onLayer('brick', 'st')};
+   tile=${tileOf('brick')};
    deep=${depthOf('brick')};
  }
  vec4 block=texture(masonry,vec3(lay.xy,max(lay.z,0.)));
  float tone=2.*block.r-1.004,warm=2.*block.g-1.004;
  if(lay.z>-.5&&relief>0.)
-   normal=emboss(normal,-vViewPosition,relief*deep*block.a,faceDirection);
+   normal=tilt(normal,-vViewPosition,run,relief*deep*climb(lay,tile,block.a),faceDirection);
 `,
     ).replace(
       '#include <opaque_fragment>',
@@ -408,6 +433,8 @@ export function glazing(shader) {
  }else if(pane>8.5){
    outgoingLight*=1.+(.1*(weather.a-.5)+.045*(tiny.r-.5))*detail;
  }else if((pane>.5&&pane<1.5)||pane>4.5){
+   // The light that falls on this wall, for bars drawn over the glass.
+   vec3 daylight=shaded/max(vColor.rgb,vec3(.03));
    vec3 r=reflect(eyeRay,worldN);
    vec2 id=floor(wall/vec2(1.73,3.86));
    vec3 variation=texture2D(grain,(id+.5)/512.).rgb;
@@ -415,6 +442,37 @@ export function glazing(shader) {
    coord.x+=dot(pointOnWall.xz,vec2(.0019,.0012));
    coord.y+=min(.18,max(0.,pointOnWall.y)*.0078);
    coord+=.0021*(variation.gb-.5)+vec2(.0017,.0021)*sin(wall*vec2(3.8,2.1));
+   // Glazing bars. A square window knows its own width and height from
+   // how fast its corner marks change beside the wall's metres. The bars
+   // lie on a grid whose lines fall at whole numbers.
+   bool leadwork=leading>.5&&leading<1.5,framed=sash.z>.5,barred=false;
+   vec2 size=vec2(fwidth(wall.x),fwidth(wall.y))/max(fwidth(sash.xy),vec2(1e-6));
+   vec2 grid=vec2(0.),thick=vec2(0.);
+   if(leadwork&&!framed){
+     // An arched light: diamond quarries, set out on the wall itself.
+     grid=vec2(wall.x/.11+wall.y/.16,wall.x/.11-wall.y/.16);
+     thick=vec2(.05);
+     barred=true;
+   }else if(leadwork){
+     // A square light: upright quarries, a whole number each way.
+     vec2 count=max(vec2(2.,3.),floor(size/vec2(.13,.19)+.5));
+     grid=sash.xy*count;
+     thick=.0045*count/size;
+     barred=true;
+   }else if(leading>1.5&&framed&&size.x<1.7&&size.y<3.8){
+     // Two sashes of small panes. A shopfront is too large to be one.
+     vec2 count=vec2(clamp(floor(size.x/.29+.5),2.,4.),2.*clamp(floor(size.y/.72+.5),1.,4.));
+     grid=sash.xy*count;
+     thick=.011*count/size;
+     barred=true;
+   }
+   vec2 across=max(fwidth(grid),vec2(1e-5));
+   if(leadwork&&barred){
+     // Old glass: every quarry leans its own way and mirrors another
+     // part of the sky, until the quarries are too small to tell apart.
+     vec2 lean=textureLod(grain,(floor(grid)+.5)/512.,0.).rg-.5;
+     coord+=.045*lean*(1.-smoothstep(.25,.7,max(across.x,across.y)));
+   }
    vec3 reflected=texture2D(environmentStrip,coord,1.55).rgb;
    vec2 roomRay=vec2(dot(eyeRay.xz,worldN.zx*vec2(1.,-1.)),eyeRay.y);
    vec2 room=wall+roomRay*(1.85+.7*variation.b);
@@ -432,6 +490,8 @@ export function glazing(shader) {
    insideRoom+=(1.-lamps)*vec3(.154,.139,.114)*lightstrip*step(.51,variation.b)*detail;
    float strength=.22+.054*variation.b+.53*pow(fresnel,2.);
    if(opacity<.8)strength+=.22;
+   // Small leaded quarries mirror less of the sky than a sheet of plate glass.
+   if(leadwork)strength*=.58;
    outgoingLight=insideRoom*(1.-.53*fresnel)+reflected*strength*vec3(.81,.956,1.04)*(1.-.965*lamps);
    outgoingLight+=vec3(.05,.066,.074)*pow(fresnel,3.5)*(1.-lamps);
    if(pane>7.5){
@@ -446,6 +506,27 @@ export function glazing(shader) {
        *mix(.88,.46+1.8*grout(lattice,.105),detail);
    }else if(pane>4.5){
      outgoingLight=vColor.rgb*(1.-.81*lamps)+reflected*vec3(.081,.112,.16)*(.85+1.6*fresnel*fresnel)*(1.-.95*lamps);
+   }
+   if(barred){
+     vec2 bar=lineShare(abs(fract(grid+.5)-.5),thick,across);
+     float bars=max(bar.x,bar.y);
+     if(!leadwork){
+       // The sash frame all round, and the rail where the two sashes meet.
+       float px=max(fwidth(wall.x),fwidth(wall.y));
+       vec2 inward=min(sash.xy,1.-sash.xy)*size;
+       float rim=min(inward.x,inward.y);
+       bars=max(bars,clamp((min(rim+.5*px,.045)-max(rim-.5*px,0.))/px,0.,1.));
+       bars=max(bars,lineShare(vec2(abs(sash.y-.5)*size.y),vec2(.022),vec2(px)).x);
+     }
+     // Lead is nearly black. Sashes are painted off-white.
+     vec3 paint=leadwork ? vec3(.045,.047,.05) : vec3(.74,.72,.66);
+     outgoingLight=mix(outgoingLight,daylight*paint,bars);
+   }
+   if(framed&&size.x<4.&&size.y<5.){
+     // Glass sits back from the face of the wall: the head of the opening
+     // shades its top, and the jambs a little of each side.
+     float head=(1.-sash.y)*size.y,jamb=min(sash.x,1.-sash.x)*size.x;
+     outgoingLight*=1.-.4*(1.-smoothstep(0.,.12,head))-.16*(1.-smoothstep(0.,.05,jamb));
    }
    // Apply room light after the tint, which replaces the diffuse shading.
    if(pane>4.5) outgoingLight+=lamps*max(0.,glow)*vec3(.84,.49,.20);

@@ -4,7 +4,7 @@ import { grain } from './grain'
 import { receiveBikeShadow } from './bikeShadow'
 import { air } from './weather'
 import { frame } from './place'
-import { depthOf, laidPars, laidUniforms, onLayer } from './masonry'
+import { depthOf, laidPars, laidUniforms, onLayer, tileOf } from './masonry'
 
 // Blend distant blocks into the atmosphere without hiding the skyline.
 export function haze(shader) {
@@ -106,10 +106,12 @@ export function soil(map, planting, poolsMap, nightLight) {
   `,
       ).replace('#include <normal_fragment_maps>', `
         #include <normal_fragment_maps>
-        // Flags stand a little proud of their joints, and a lawn is tufted.
+        // Flags stand a little proud of their joints, and a lawn is tufted:
+        // each tuft leans its own way.
         if(relief>0.){
-          float lift=flagged*${depthOf('flags')}*flag.a+lawnMask*sharp*(.012*flecks.g+.03*patches.g);
-          normal=emboss(normal,-vViewPosition,relief*lift,faceDirection);
+          vec2 slope=flagged*${depthOf('flags')}*climb(${onLayer('flags', 'metres')},${tileOf('flags')},flag.a)
+            +lawnMask*sharp*.3*(vec2(flecks.b,patches.b)-.5);
+          normal=tilt(normal,-vViewPosition,metres,relief*slope,faceDirection);
         }
       `).replace('#include <opaque_fragment>', `
         float pool=poolLight(terrainPoint);

@@ -1,4 +1,4 @@
-import { glassTones, masonry, roofing } from './glazing'
+import { glassTones, leadedTones, masonry, roofing, sashTones } from './glazing'
 import { inPassage } from './geo'
 import { reach } from './roofs'
 import { arch, archedWindow, battlements, buttress, crownOf, doorway, mullioned } from './gothic'
@@ -24,6 +24,8 @@ const families = {
   plain: { wall: 'concrete', trim: 'concrete', roof: 'slate', bay: 6, floor: 3.9 },
 }
 export const familyNames = Object.keys(families)
+// Which families have small panes: leaded lights or painted sashes.
+const glazingOf = { gothic: leadedTones, georgian: sashTones, classical: sashTones, house: sashTones, shop: sashTones }
 
 // A stable choice from the building's id, so a rebuild or a new neighbour
 // never reshuffles the rest of the campus.
@@ -94,7 +96,7 @@ export function fabric(o) {
     trim: (masonry[trimKey ?? kin.trim] ?? masonry.limestone)[0],
     // A measured roof shows, so it takes the scheduled covering as a pitched roof does.
     roof: pitched || o.shell ? pick(roofing[roofKey ?? kin.roof] ?? roofing.slate) : pick(roofing.membrane),
-    glass: pick(glassTones),
+    glass: pick(glazingOf[family] ?? glassTones),
     floor: options.floor ?? kin.floor,
     bay: bayWidth ?? kin.bay,
     // Window heads on a Gothic wall: square under a label mould, pointed or round.

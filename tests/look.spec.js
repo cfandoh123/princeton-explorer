@@ -46,6 +46,8 @@ const sizes = (page) => page.evaluate(() => Object.fromEntries(window.drawnSizes
 // Whether stone, brick, slate and paving stand out from their joints, and
 // how many pixels across each of their pictures is.
 const stone = (page) => page.evaluate(() => [window.explorer.surfaces.relief.value, window.explorer.surfaces.made])
+// How many lamp posts stand beside the walks.
+const lamps = (page) => page.evaluate(() => window.explorer.census.lamps)
 const choose = (page, level) =>
   page.evaluate((value) => {
     document.querySelector('#settings').click()
@@ -60,6 +62,7 @@ test('High draws the wide shadow picture and the glow, and Low draws neither', a
   await expect.poll(() => wide(page), { timeout: 60000 }).toEqual({ on: true, drawn: true, size: 2048, reach: 600 })
   await expect(page.locator('#world')).toHaveAttribute('data-quality', 'high')
   expect(await stone(page)).toEqual([1, 1024])
+  expect(await lamps(page)).toBeGreaterThan(600)
   // The glow halves the picture five times on High.
   const picture = await page.evaluate(() => {
     const canvas = document.querySelector('#world')
@@ -112,6 +115,8 @@ test('a phone takes the smaller pictures of stone, without relief', async ({ bro
   const errors = await open(page, 'auto')
   await expect(page.locator('#world')).toHaveAttribute('data-quality', 'low')
   expect(await stone(page)).toEqual([0, 512])
+  // The walks have their lamp posts on a phone too.
+  expect(await lamps(page)).toBeGreaterThan(600)
   // Walls and paving are still drawn from the pictures: let a few frames pass.
   await page.waitForTimeout(1500)
   expect(errors).toEqual([])
@@ -126,7 +131,7 @@ test('the wide picture widens in flight and is not drawn after dark', async ({ p
   })
   await expect.poll(async () => (await wide(page)).reach, { timeout: 30000 }).toBeGreaterThan(1300)
   await expect.poll(async () => (await wide(page)).drawn, { timeout: 30000 }).toBe(true)
-  // Night: lit windows glow, and the sun casts nothing.
+  // Night: lit windows and lamp posts glow, and the sun casts nothing.
   await page.evaluate(() => {
     document.querySelector('#time').click()
     document.querySelector('#skyInstant').value = '2026-06-15T23:30'
