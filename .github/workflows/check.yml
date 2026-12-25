@@ -59,8 +59,10 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # Off until the site has a host. To publish through Cloudflare, set the
+  # repository variable CLOUDFLARE_DEPLOY to enabled and add the two secrets.
   cloudflare:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.CLOUDFLARE_DEPLOY == 'enabled'
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -93,8 +95,11 @@ jobs:
           fi
           npx --yes wrangler@4.176.0 pages deploy dist --project-name=princeton-explorer --branch=main --commit-hash="$GITHUB_SHA"
 
+  # Off until the site has a host. To publish through GitHub Pages, turn
+  # Pages on with GitHub Actions as its source and set the repository
+  # variable PAGES_DEPLOY to enabled.
   github-pages:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.PAGES_DEPLOY == 'enabled'
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 10

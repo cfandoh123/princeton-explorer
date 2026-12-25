@@ -17,7 +17,7 @@ test('movement metrics stay local and support copying or manual selection while 
       },
     })
   })
-  await page.goto('./?private=test-only#red-door')
+  await page.goto('./?private=test-only#nassau-hall')
   await page.click('#settings', { timeout: 90000 })
   await expect(page.locator('#install')).toContainText('Ready offline')
   await context.setOffline(true)
@@ -41,7 +41,7 @@ test('movement metrics stay local and support copying or manual selection while 
   expect(text).toMatch(/Median draw calls\s+[1-9]/)
   expect(text).toMatch(/Median triangles\s+[1-9]/)
   expect(text).not.toMatch(
-    /https?:|127\.0\.0\.1|private|test-only|cookie|userAgent/i,
+    /https?:|127\.0\.0\.1|private|test-only|Nassau Hall|nassau-hall|cookie|userAgent/i,
   )
   await page.click('#copy-stats')
   await expect(stats.locator('textarea')).toHaveValue(text)

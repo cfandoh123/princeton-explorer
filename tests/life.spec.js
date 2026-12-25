@@ -19,10 +19,11 @@ test('rooms can be entered from the map and the games open', async ({ page }) =>
   await expect.poll(inside).toBe('mccosh50')
   await expect(page.locator('#exitRoom')).toBeVisible()
   const start = await page.evaluate(() => window.explorer.rooms.here.z)
+  // Wait on the distance and not on the clock, for slow machines.
   await page.keyboard.down('KeyW')
-  await page.waitForTimeout(1200)
+  await expect.poll(async () => start - (await page.evaluate(() => window.explorer.rooms.here.z)), { timeout: 60000 })
+    .toBeGreaterThan(1)
   await page.keyboard.up('KeyW')
-  expect(start - (await page.evaluate(() => window.explorer.rooms.here.z))).toBeGreaterThan(1)
   await page.keyboard.press('Escape')
   await expect.poll(inside).toBe(null)
 

@@ -22,21 +22,24 @@ test('the campus loads, moves and opens its panels without errors', async ({ pag
   await page.evaluate(() => { location.hash = 'view=-282,-240,0,0.1,0,0' })
   await expect.poll(async () => (await state()).mode).toBe(0)
   const before = await state()
+  // Hold the key until the ground is covered. A slow machine draws few
+  // frames and each frame moves the player a bounded step, so the clock
+  // says little about the distance. Facing north, forward is toward
+  // negative z.
   await page.keyboard.down('KeyW')
-  await page.waitForTimeout(1500)
+  await expect.poll(async () => before.z - (await state()).z, { timeout: 60000 }).toBeGreaterThan(2)
   await page.keyboard.up('KeyW')
   const after = await state()
-  // Facing north, forward is toward negative z.
-  expect(before.z - after.z).toBeGreaterThan(2)
   await expect(page.locator('#card h3')).toBeVisible()
 
   await page.keyboard.press('Digit3')
   expect((await state()).mode).toBe(2)
   await page.keyboard.down('KeyW')
-  await page.waitForTimeout(1500)
+  await expect.poll(async () => {
+    const ridden = await state()
+    return Math.hypot(ridden.x - after.x, ridden.z - after.z)
+  }, { timeout: 60000 }).toBeGreaterThan(3)
   await page.keyboard.up('KeyW')
-  const ridden = await state()
-  expect(Math.hypot(ridden.x - after.x, ridden.z - after.z)).toBeGreaterThan(3)
 
   await page.keyboard.press('Digit2')
   await page.keyboard.press('KeyM')
