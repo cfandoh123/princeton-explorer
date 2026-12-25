@@ -36,6 +36,8 @@ jobs:
         if: vars.ROOMS_URL == ''
       - run: npx playwright install --with-deps --only-shell chromium
       - run: npm run e2e -- tests/smoke.spec.js --trace retain-on-failure
+        env:
+          VITE_ROOMS_URL: ${{ vars.ROOMS_URL }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

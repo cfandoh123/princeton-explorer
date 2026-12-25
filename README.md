@@ -69,6 +69,16 @@ The bonfire and the field goal are also offered when you walk onto Cannon Green 
 
 The clock button opens **Sky & time**. Follow live Princeton time, jump to afternoon, sunset or night, or set any date from 1900 to 2100 and speed time up. **Weather & sound** changes the clouds, rain and wind. For stargazing, choose **Night**, turn on **Dark sky** and the star, planet and constellation names, and open the **Telescope**.
 
+## Play together
+
+Choose **Play together** at the top right and create a private room. Copy the invitation and send it to your friends. Up to eight visitors share a room. Each sees the others' tigers, with a name and a scarf colour, on campus, on the map and inside rooms.
+
+- **People** lists everyone in the room, with a **Go to** button for each visitor.
+- **Nearby** has quick phrases, reactions and typed messages. The host reviews a guest's message before it is shown.
+- The host sets the time and weather for everyone, and can pin a meeting place, lock the room, and mute or remove a visitor.
+
+A room is kept for 30 days after its last visit. Its owner can reopen or delete it from the browser that created it.
+
 ## Menu
 
 Press **Esc** or the gear button to return to the campus view, change the graphics quality, switch the ground view, install the site as an app, or open photo view. The music button beside it turns the soundtrack on and off.
@@ -94,17 +104,13 @@ npm run dev
 
 `npm test` runs the unit tests, `npm run build` makes the production build and `npm run preview` serves it.
 
-### Play together on one computer
-
-Private rooms are being built. They are not on the public site yet, but they run on your own computer:
+### Rooms on your own computer
 
 ```
 npm run rooms
 ```
 
-Open http://127.0.0.1:4201, choose the Play together button at the top right and create a private room. Copy the invitation and open it in a second tab or browser profile. Up to eight visitors share a room. Each sees the others' tigers, with a name and a scarf colour, on campus, on the map and inside rooms. The People list has a Go to button for each visitor. The Nearby tab has quick phrases, reactions and typed messages, which the host reviews before guests' messages are shown. The host sets the time and weather for everyone, and can pin a meeting place, lock the room, mute or remove a visitor.
-
-`npm run test:rooms` runs the browser tests for rooms.
+This serves the game with its own room server at http://127.0.0.1:4201. Open it in two tabs or browser profiles to share a room. `npm run test:rooms` runs the browser tests for rooms.
 
 ## How accurate it is
 

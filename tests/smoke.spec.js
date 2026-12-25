@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { protocol, service } from '../src/together/protocol.js'
 
 // One pass through what Princeton Explorer does today: load the campus,
 // travel in each mode, open the map and the sky, and raise no errors.
@@ -8,9 +9,19 @@ test('the campus loads, moves and opens its panels without errors', async ({ pag
   page.on('console', (message) => {
     if (message.type() === 'error') errors.push(message.text())
   })
+  // A build that names a room server asks it whether rooms are open. That
+  // server is no part of this test, and it does not answer a page served
+  // from this computer, so the question is answered here.
+  await page.route('**/_room/status', (route) =>
+    route.fulfill({ json: { service, protocol }, headers: { 'Access-Control-Allow-Origin': '*' } }),
+  )
   await page.goto('./')
   await expect(page.locator('#loading')).toHaveCount(0, { timeout: 240000 })
   await expect(page).toHaveTitle('Princeton Explorer')
+  // Set VITE_ROOMS_URL for this test as it was for the build, and the test
+  // expects the build to offer rooms.
+  if (process.env.VITE_ROOMS_URL)
+    await expect(page.getByRole('button', { name: 'Play together', exact: true })).toBeVisible()
   const state = () => page.evaluate(() => ({ ...window.explorer.p, mode: window.explorer.mode }))
   const census = await page.evaluate(() => window.explorer.census)
   expect(census.buildings).toBeGreaterThan(1500)
