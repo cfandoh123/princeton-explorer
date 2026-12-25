@@ -76,10 +76,12 @@ jobs:
           fi
           npx --yes wrangler@4.176.0 pages deploy dist --project-name=princeton-explorer --branch=main --commit-hash="$GITHUB_SHA"
 
-  # Off until there is a Cloudflare account for private rooms. To publish
-  # the room server, add the two secrets and set the repository variable
-  # ROOMS_DEPLOY to enabled. Then set ROOMS_URL to the address the first run
-  # prints, so the next build of the site knows where its rooms are.
+  # Publishes the room server from here. Off, and not needed while the
+  # repository is connected to Cloudflare's own build, which publishes it on
+  # every push to main. To publish from here instead, add the two secrets and
+  # set the repository variable ROOMS_DEPLOY to enabled. Either way, set
+  # ROOMS_URL to the room server's address so the site knows where its rooms
+  # are.
   rooms:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.ROOMS_DEPLOY == 'enabled'
     needs: check
