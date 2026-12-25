@@ -12,11 +12,8 @@
     "rooms": "npm run build:rooms && npm run serve:rooms",
     "build:rooms": "vite build --mode rooms --outDir .cache/rooms/site",
     "serve:rooms": "cd rooms && npx --yes wrangler@4.176.0 dev --local --ip 127.0.0.1 --port 4201 --inspector-port 0 --persist-to ../.cache/rooms/state --show-interactive-dev-session=false",
-    "rooms:cloud": "npm run build:practice && npm run serve:practice",
-    "build:practice": "vite build --mode practice --outDir .cache/rooms/practice",
-    "serve:practice": "cd rooms/practice && npx --yes wrangler@4.176.0 dev --local --ip 127.0.0.1 --port 4202 --inspector-port 0 --show-interactive-dev-session=false",
-    "deploy:practice": "cd rooms && npx --yes wrangler@4.176.0 deploy --config wrangler.cloud.jsonc --secrets-file practice/.env",
-    "test:practice": "playwright test -c rooms/practice.config.js",
+    "test:rooms": "playwright test -c rooms/playwright.config.js",
+    "deploy:rooms": "cd rooms && npx --yes wrangler@4.176.0 deploy --config wrangler.deploy.jsonc",
     "e2e": "playwright test",
     "preview": "vite preview"
   },

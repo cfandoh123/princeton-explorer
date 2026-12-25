@@ -28,8 +28,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      # A build names its room server, or has no room code at all.
       - run: npm run build
+        env:
+          VITE_ROOMS_URL: ${{ vars.ROOMS_URL }}
       - run: node scripts/verify-solo.mjs
+        if: vars.ROOMS_URL == ''
       - run: npx playwright install --with-deps --only-shell chromium
       - run: npm run e2e -- tests/smoke.spec.js --trace retain-on-failure
       - uses: actions/upload-artifact@v4
@@ -46,19 +50,6 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Build the optional Cloudflare client
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.CAMPUS_ROOMS == 'enabled'
-        run: npm run build -- --outDir dist-hosted
-        env:
-          VITE_SITE_ROOMS: enabled
-      - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.CAMPUS_ROOMS == 'enabled'
-        with:
-          name: simulator-hosted
-          path: dist-hosted/
-          if-no-files-found: error
-          retention-days: 7
-
   # Off until the site has a host. To publish through Cloudflare, set the
   # repository variable CLOUDFLARE_DEPLOY to enabled and add the two secrets.
   cloudflare:
@@ -67,19 +58,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      # Only this job packages the same-origin Pages Function. No gateway on GitHub Pages.
-      - uses: actions/checkout@v5
-        if: vars.CAMPUS_ROOMS == 'enabled'
-        with:
-          persist-credentials: false
-          sparse-checkout: |
-            /functions/
-            /rooms/entry.js
-            /src/together/
-          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         with:
-          name: ${{ vars.CAMPUS_ROOMS == 'enabled' && 'simulator-hosted' || 'simulator' }}
+          name: simulator
           path: dist
       - uses: actions/setup-node@v5
         with:
@@ -94,6 +75,33 @@ jobs:
             exit 1
           fi
           npx --yes wrangler@4.176.0 pages deploy dist --project-name=princeton-explorer --branch=main --commit-hash="$GITHUB_SHA"
+
+  # Off until there is a Cloudflare account for private rooms. To publish
+  # the room server, add the two secrets and set the repository variable
+  # ROOMS_DEPLOY to enabled. Then set ROOMS_URL to the address the first run
+  # prints, so the next build of the site knows where its rooms are.
+  rooms:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.ROOMS_DEPLOY == 'enabled'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Publish the room server
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [[ -z "$CLOUDFLARE_ACCOUNT_ID" || -z "$CLOUDFLARE_API_TOKEN" ]]; then
+            echo "::error::Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in Actions secrets and rerun this workflow."
+            exit 1
+          fi
+          npm run deploy:rooms
 
   # Off until the site has a host. To publish through GitHub Pages, turn
   # Pages on with GitHub Actions as its source and set the repository

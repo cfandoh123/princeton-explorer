@@ -12,7 +12,7 @@ export async function loadHeights(version = '') {
         const buf = await new Response(
           res.body.pipeThrough(new DecompressionStream('gzip')),
         ).arrayBuffer()
-        if (buf.byteLength === bytes) return unpackHeights(new Uint8Array(buf))
+        if (buf.byteLength === bytes) return unpackHeights(new Uint8Array(buf), survey.width)
       }
     } catch {
       /* Older browsers can read the original survey. */

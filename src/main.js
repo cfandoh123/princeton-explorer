@@ -34,10 +34,26 @@ import { walkers, routeBatches } from './walkers'
 import { interiors } from './interiors'
 import { gap } from './rooms/sites'
 import { gamesUI } from './games/play'
+import { roomServer, waitForRooms } from './together/availability'
+import { nearestPlace, reportAddress, viewLink } from './report'
 
 const release = document.documentElement.dataset.release
 const edition = '?v=' + (release || 'princeton1')
 const load = (k, folder = place.data) => fetch(folder + k + '.json' + edition).then((r) => r.json())
+// Private rooms come with a local rooms build, or with a public build that
+// names its room server. Every other build is solo and carries no room code.
+const localRooms = import.meta.env.MODE === 'rooms'
+const roomHost = (localRooms || !!import.meta.env.VITE_ROOMS_URL) &&
+  roomServer(location, import.meta.env.MODE, import.meta.env.VITE_ROOMS_URL)
+// Look for the room server while the campus loads. A solo start never waits for it.
+const roomReady = roomHost && !localRooms && waitForRooms(roomHost, window, () => {
+  if (document.querySelector('#campusUpdate')) return
+  const reload = document.createElement('button')
+  reload.id = 'campusUpdate'
+  reload.textContent = 'Rooms were updated · Reload to play together'
+  reload.onclick = () => location.reload()
+  document.body.append(reload)
+})
 const [data, terrain, stars, relief] = await Promise.all([
   load('campus'),
   load('terrain'),
@@ -170,6 +186,57 @@ let ms = afternoon(Date.now()),
   showLabels = true
 const home = place.overview
 const p = { x: home.x, z: home.z, yaw: home.yaw, orbit: 0, pitch: home.pitch, alt: home.alt }
+// In a room everyone shares the host's time and weather. What this visitor
+// had chosen alone comes back when they leave.
+let social, soloSky, roomWorld, skyChoice, weatherChoice, weatherTimer, mapChanges
+// What the host has just chosen shows at once, while the room catches up.
+const holding = (choice, current) =>
+  choice && performance.now() < choice.until && JSON.stringify(current) === choice.was
+function roomEnvironment(world, t, host) {
+  roomWorld = world
+  if (!world) {
+    clearTimeout(weatherTimer)
+    skyChoice = weatherChoice = null
+    if (soloSky) {
+      ;({ ms, syncClock, speed } = soloSky)
+      selectWeather(skyOptions, soloSky.kind)
+      skyOptions.wind = soloSky.wind
+      soloSky = null
+    }
+    drawn = null
+    return
+  }
+  soloSky ??= { ms, syncClock, speed, kind: weatherKind(skyOptions), wind: skyOptions.wind }
+  const { clock: shared, climate } = world
+  if (!(host && holding(skyChoice, shared))) {
+    skyChoice = null
+    ms = shared.ms + (t - shared.at) * shared.speed
+    syncClock = shared.live
+    speed = shared.speed
+  }
+  if (!(host && holding(weatherChoice, climate))) {
+    weatherChoice = null
+    if (weatherKind(skyOptions) !== climate.kind) {
+      selectWeather(skyOptions, climate.kind)
+      drawn = null
+    }
+    skyOptions.wind = climate.wind
+  }
+}
+function sendSky() {
+  if (!social?.host || !roomWorld) return
+  skyChoice = { was: JSON.stringify(roomWorld.clock), until: performance.now() + 1500 }
+  social.action('environment', { action: 'time', ms, speed, live: syncClock })
+}
+function sendWeather() {
+  if (!social?.host || !roomWorld) return
+  weatherChoice = { was: JSON.stringify(roomWorld.climate), until: performance.now() + 1500 }
+  clearTimeout(weatherTimer)
+  weatherTimer = setTimeout(() => {
+    if (social?.host)
+      social.action('environment', { action: 'weather', kind: weatherKind(skyOptions), wind: skyOptions.wind })
+  }, 75)
+}
 const cameraKey = 'princeton.groundView'
 let preferFirst = false
 try {
@@ -324,7 +391,8 @@ function settings() {
       (import.meta.env.PROD ? '<button id="install">' + icon('install') +
         '<span></span><small role="status"></small></button><p class="hint" id="installHelp" hidden></p>' : '') +
       '<button id="photo">Photo view · tap to return</button><button id="keys">Controls</button>' +
-      '<button id="diagnostics">Performance and offline copies</button>',
+      '<button id="diagnostics">Performance and offline copies</button>' +
+      '<button id="report">Report a fix</button>',
     'gear',
   )
   $('#home').onclick = overview
@@ -362,12 +430,26 @@ function settings() {
     photoMode(true)
   }
   $('#keys').onclick = help
+  // Opens a prefilled issue in the project's repository, in a new tab.
+  $('#report').onclick = () => {
+    const inside = rooms.current
+    const link = inside
+      ? location.origin + location.pathname + '#room=' + inside.key
+      : viewLink(location.origin + location.pathname, p, mode)
+    window.open(reportAddress({
+      place: inside ? inside.title : nearestPlace(named, p.x, p.z),
+      link,
+      clock: clock(ms),
+      weather: weatherSummary(skyOptions, ambient),
+    }), '_blank', 'noopener')
+    dialog.close()
+  }
   $('#diagnostics').onclick = async (event) => {
     const button = event.currentTarget
     try {
       const { diagnostics } = await import('./diagnostics')
       if (dialog.open && button.isConnected)
-        diagnostics({ stats, startup, contextLosses, graphics, renderer, release, localRooms: false, settings })
+        diagnostics({ stats, startup, contextLosses, graphics, renderer, release, localRooms, settings })
     } catch {
       button.textContent = 'Performance panel unavailable. Try reconnecting.'
     }
@@ -447,12 +529,19 @@ function time() {
     speed = 1
     drawn = null
     dialog.close()
+    sendSky()
+  }
+  if (social?.connected && !social.host) {
+    for (const el of dialog.querySelectorAll('#sync-time, .sky-presets button, #skyDate input, #skyDate button, .sky-speed select, input[name=clear]'))
+      el.disabled = true
+    $('.sky-clock').insertAdjacentHTML('afterend', '<p class="sky-note">The host sets the time and weather in this room.</p>')
   }
   $('#sync-time').onclick = () => setTime(Date.now(), true)
   $('#telescope').onclick = telescope
   $('#conditions').onclick = () => {
     weatherPanel(skyOptions, ambient, () => {
       drawn = null
+      sendWeather()
     }, time)
   }
   const instant = $('#skyInstant')
@@ -468,6 +557,7 @@ function time() {
     if (target.name === 'clear') {
       selectWeather(skyOptions, target.checked ? 'clear' : 'fair')
       $('#conditions small').textContent = weatherSummary(skyOptions, ambient)
+      sendWeather()
     } else skyOptions[target.name] = target.checked
     drawn = null
   }
@@ -478,10 +568,11 @@ function time() {
     syncClock = false
     speed = +e.target.value
     dialog.close()
+    sendSky()
   }
 }
 function mini() {
-  openMap(map, named, p, visit, route)
+  openMap(map, named, p, visit, route, (ctx, s) => social?.marks(ctx, s))
   const inside = document.createElement('button')
   inside.id = 'insides'
   inside.textContent = 'Building interiors · ' + rooms.rooms.length + ' rooms'
@@ -733,6 +824,7 @@ function frame(now) {
     requestAnimationFrame(frame)
     return
   }
+  social?.prepare()
   const fast = keys.ShiftLeft || sprinting
   let step = dt * (mode === 1 ? 22 : 5) * (fast ? 2 : 1)
   let f = axis('KeyW', 'KeyS') + touch[1],
@@ -759,7 +851,7 @@ function frame(now) {
     const a = Math.sin(p.yaw), b = Math.cos(p.yaw)
     rooms.walk((a * f + b * s) * stride, (-b * f + a * s) * stride)
     rooms.update()
-    ms = syncClock && speed === 1 ? Date.now() : ms + delta * 1000 * speed
+    if (!social?.connected) ms = syncClock && speed === 1 ? Date.now() : ms + delta * 1000 * speed
     walkerPause += delta * 1000
     const sunlight = solar(ms)
     nightLight.value = 1 - T.MathUtils.smoothstep(sunlight.elevation, -5, 5)
@@ -769,6 +861,7 @@ function frame(now) {
     const turning = previousYaw !== p.yaw || previousPitch !== p.pitch
     previousYaw = p.yaw
     previousPitch = p.pitch
+    social?.tick(now, undefined, dt)
     const painted = rooms.draw(renderer, cam.aspect, expose, low, Math.round((1 - nightLight.value) * 64) / 64, sunlight.dir)
     activeFrame = painted && !!(turning || f || s)
     drawn = null
@@ -848,7 +941,8 @@ function frame(now) {
   const starGuide = mode === 1 && p.pitch > .2 && nightLight.value > .7 &&
     (skyOptions.lines || skyOptions.names || skyOptions.planets)
   avatar(mode, now, bank, cam.aspect, p, ground, travel, blocked, photo || starGuide, null, walk)
-  ms = syncClock && speed === 1 ? Date.now() : ms + delta * 1000 * speed
+  social?.tick(now, floor, dt)
+  if (!social?.connected) ms = syncClock && speed === 1 ? Date.now() : ms + delta * 1000 * speed
   if (minute !== Math.floor(ms / 60000)) {
     minute = Math.floor(ms / 60000)
     hour = Number(localHour.format(ms))
@@ -857,7 +951,7 @@ function frame(now) {
   // The students move twenty times a second, and with every step the visitor takes.
   if ((mode === 2 && travel) || now - lastUpdate >= 50 || (mode === 0 && (f || s))) {
     const vehicle = mode === 1 ? 'none' : mode === 2 ? 'bike' : 'walk'
-    const state = updateWalkers(now - walkerPause, cam.position, low, hour, p, talk, mode === 2 ? travel : 0, vehicle, floor)
+    const state = updateWalkers(social?.connected ? social.now() : now - walkerPause, cam.position, low, hour, p, talk, mode === 2 ? travel : 0, vehicle, floor)
     nearby = mode === 1 || photo ? null : state.friend
     if (!nearby) talk.hidden = true
     animate = state.active
@@ -866,7 +960,8 @@ function frame(now) {
     rooms.offer(p.x, p.z, onFoot, play.offer(p.x, p.z, onFoot))
     play.arrive(p.x, p.z, mode !== 1 && !photo)
   }
-  const weatherFrame = weather.step(now, low, now <= hoverAfter || delta >= .1)
+  const weatherFrame = weather.step(social?.connected ? social.now() : now, low, now <= hoverAfter || delta >= .1,
+    social?.connected ? roomWorld?.climate : undefined)
   const starry = updateSky(ms, cam, photo)
   const sunlight = solar(ms)
   nightLight.value = 1 - T.MathUtils.smoothstep(sunlight.elevation, -5, 5)
@@ -878,9 +973,11 @@ function frame(now) {
     'translateX(' +
     -((((((heading * 4) / Math.PI) % 8) + 12) % 8) - 4) * 57 +
     'px)'
-  if (!photo && now - mapTime >= (mode === 1 ? 66 : 33) && (mapX !== p.x || mapZ !== p.z || mapYaw !== p.yaw)) {
+  if (!photo && now - mapTime >= (mode === 1 ? 66 : 33) &&
+    (mapX !== p.x || mapZ !== p.z || mapYaw !== p.yaw || mapChanges !== social?.changes)) {
     mapTime = now
-    map(miniCanvas, p, mode === 1 ? 210 : 128, p.x, p.z)
+    mapChanges = social?.changes
+    map(miniCanvas, p, mode === 1 ? 210 : 128, p.x, p.z, social && ((ctx, s) => social.marks(ctx, s)))
     mapX = p.x
     mapZ = p.z
     mapYaw = p.yaw
@@ -936,6 +1033,7 @@ function frame(now) {
 // #stargazing, #telescope and #rain open on the night sky, the
 // instrument and a shower. #room=key opens inside a building.
 function visitLink(event) {
+  if (social?.link()) return
   const inside = location.hash.match(/^#room=(\w+)$/)
   const view = location.hash.match(/^#view=(-?[\d.]+),(-?[\d.]+)(?:,(-?[\d.]+))?(?:,(-?[\d.]+))?(?:,(-?[\d.]+))?(?:,([012]))?$/)
   if (view) {
@@ -964,7 +1062,54 @@ function visitLink(event) {
     skyOptions.wind = 3.5
   } else if (event?.type === 'hashchange' && !location.hash) overview()
   drawn = null
+  if (view || inside) social?.jump()
+  else {
+    sendSky()
+    sendWeather()
+  }
 }
+// Load the room code only for a build that has rooms.
+async function enableRooms() {
+  const { together } = await import('./together/client')
+  const site = (key) => rooms.rooms.find((item) => item.key === key)
+  social = together({
+    server: roomHost,
+    rooms, scene, cam, ground, p, avatar,
+    sight: blocked,
+    environment: roomEnvironment,
+    mode: () => mode,
+    // Where a room is on the map, and what it is called.
+    place(key) {
+      const entry = site(key)
+      if (!entry) return
+      const [l, t, r, d] = entry.site.bounds
+      return { x: (l + r) / 2, z: (t + d) / 2, title: entry.title.split(' · ').pop() }
+    },
+    // Arrive beside another visitor: on clear ground outdoors, or in their room.
+    teleport(at) {
+      reset()
+      dialog.close()
+      if (photo) photoMode(false)
+      touring = null
+      if (at.room) {
+        const entry = site(at.room)
+        if (entry && rooms.current?.key !== at.room) rooms.visit(entry)
+        return
+      }
+      if (rooms.inside) rooms.leave()
+      Object.assign(p, { x: at.x, z: at.z, yaw: at.yaw })
+      setMode(0)
+      p.pitch = at.pitch
+      mapX = undefined
+      lastUpdate = -Infinity
+    },
+    invalidate() {
+      drawn = null
+      rooms.invalidate()
+    },
+  })
+}
+if (localRooms && roomHost) await enableRooms()
 await loadingStep()
 addEventListener('hashchange', visitLink)
 visitLink()
@@ -972,6 +1117,15 @@ if (!dialog.open && new URLSearchParams(location.search).get('photo') === '1') p
 frame(last)
 startup = performance.now()
 // A page test or a console can read where the visitor is and what was built.
-window.explorer = { p, census: ground.census, get mode() { return mode }, rooms, games: play }
+window.explorer = { p, census: ground.census, get mode() { return mode }, rooms, games: play, get social() { return social } }
 $('#loading').remove()
-if (import.meta.env.PROD) saveCampus()
+if (import.meta.env.PROD && !localRooms) saveCampus()
+if (roomReady) roomReady.then(async (available) => {
+  if (!available) return
+  try {
+    await enableRooms()
+    social.link()
+  } catch (error) {
+    console.warn('Private rooms unavailable', error)
+  }
+})

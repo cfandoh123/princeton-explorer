@@ -9,6 +9,9 @@ const site = 'data/princeton/'
 const survey = JSON.parse(readFileSync('public/' + site + 'relief.json', 'utf8'))
 export default {
   base: './',
+  // The address of the room server, or nothing for a solo build. Naming it
+  // here lets a solo build drop the room code entirely.
+  define: { 'import.meta.env.VITE_ROOMS_URL': JSON.stringify(process.env.VITE_ROOMS_URL ?? '') },
   test: { include: ['tests/*.test.js'], maxWorkers: Math.min(2, availableParallelism()) },
   plugins: [
     {
@@ -20,7 +23,7 @@ export default {
         this.emitFile({
           type: 'asset',
           fileName: site + 'heights.packed',
-          source: gzipSync(packHeights(data), { level: 9 }),
+          source: gzipSync(packHeights(data, survey.width), { level: 9 }),
         })
       },
     },

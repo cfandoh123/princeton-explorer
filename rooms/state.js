@@ -1,11 +1,8 @@
-import { createWorld, releaseWorld, worldCommand } from './world.js'
+import { createWorld, worldCommand } from './world.js'
 import { roomNow, wake, sleep, retention } from './lifetime.js'
 import { teammateLanding } from './teleport.js'
 import { acceptMove } from './motion.js'
-import { activityJump, runnerPose } from './activities.js'
-import { parkingSpots } from '../src/cartStops.js'
 import {
-  course,
   nicknames,
   roomAlias,
   colors,
@@ -15,8 +12,9 @@ import {
   packPose,
   validID,
 } from '../src/together/protocol.js'
-import { puzzles, press, solved } from '../src/rules/stack.js'
 
+// A room's whole state and every rule for changing it. Nothing here knows
+// about sockets or storage, so the same code runs in a test.
 export const grace = 45000
 const index = (a, i) => Number.isInteger(i) && i >= 0 && i < a.length
 export function lobby(key, wall = Date.now()) {
@@ -31,8 +29,6 @@ export function lobby(key, wall = Date.now()) {
     locked: false,
     meeting: null,
     players: [],
-    game: null,
-    carts: parkingSpots.map(([x, z, yaw]) => ({ x, z, yaw, driver: null, passenger: null })),
   }
 }
 function member(p) {
@@ -48,8 +44,6 @@ export function snapshot(s, wall = Date.now()) {
     host: s.host,
     locked: s.locked,
     meeting: s.meeting ?? null,
-    carts: s.carts,
-    game: s.game,
     players: s.players.map((p) => ({
       ...member(p),
       alias: p.alias,
@@ -58,12 +52,12 @@ export function snapshot(s, wall = Date.now()) {
     })),
   }
 }
-// Save only lifecycle changes, parked carts and game progress. Latest
-// motion and a bounded review request live in the socket attachment.
+// Save only who belongs and what the room has set. The latest position
+// and a bounded review request live in the socket attachment.
 export function persist(s, wall = Date.now()) {
   return {
     ...s,
-    schema: 2,
+    schema: 1,
     checkpointAt: wall,
     players: s.players.map((p) => ({
       ...member(p),
@@ -72,29 +66,14 @@ export function persist(s, wall = Date.now()) {
       until: p.until,
       token: p.token,
       owner: p.owner,
-      arrived: p.arrived,
     })),
   }
 }
 export function attachment(p) {
-  const {
-    id,
-    pose,
-    budget,
-    refill,
-    chatAt,
-    reactionAt,
-    pending,
-    arrived,
-    seq,
-    lastMove,
-    credit,
-    recovered,
-  } = p
+  const { id, pose, budget, refill, chatAt, reactionAt, pending, seq, lastMove, credit } = p
   return {
     frames: p.frames,
     command: p.command,
-    exiting: p.exiting,
     alias: p.alias,
     renameAt: p.renameAt,
     id,
@@ -104,21 +83,13 @@ export function attachment(p) {
     chatAt,
     reactionAt,
     pending,
-    arrived,
     seq,
     lastMove,
     credit,
-    recovered,
   }
 }
 export function restore(s, active, now) {
-  if (
-    !s ||
-    (s.schema != null && ![1, 2].includes(s.schema)) ||
-    !Array.isArray(s.players) ||
-    !Array.isArray(s.carts) ||
-    !validID(s.key)
-  )
+  if (!s || s.schema !== 1 || !Array.isArray(s.players) || !validID(s.key) || !validID(s.ownerKey))
     return
   const checkpoint = s.checkpointAt ?? now
   s.world ??= createWorld(now)
@@ -129,14 +100,9 @@ export function restore(s, active, now) {
   delete s.checkpointAt
   for (const p of s.players) {
     const live = active.find((v) => v?.id === p.id)
-    if (live) {
-      Object.assign(p, live, { until: 0 })
-      const cart = s.carts.find((c) => c.driver === p.id)
-      if (cart && p.pose) park(cart, p.pose)
-    }
+    if (live) Object.assign(p, live, { until: 0 })
   }
   for (const p of s.players) if (!p.until && !active.some((v) => v?.id === p.id)) leave(s, p, now)
-  for (const c of s.carts) if (c.passenger) copyDriver(s, c)
   prune(s, now)
   if (!s.players.some((p) => !p.until)) s.expiresAt ??= checkpoint + retention
   return s
@@ -146,8 +112,6 @@ function designate(s) {
   s.host = (s.players.find((p) => !p.until) ?? s.players[0])?.id ?? null
 }
 export function prune(s, now) {
-  for (const p of s.players)
-    if (p.until && p.until <= now) releaseWorld(s, p, roomNow(s, now), true)
   s.players = s.players.filter((p) => !p.until || p.until > now)
   for (const p of s.players) if (p.pending?.expires <= now) p.pending = null
   designate(s)
@@ -164,10 +128,7 @@ export function enter(s, key, token, now, owner = false) {
     return p
   }
   if (owner && s.players.some((a) => a.owner && !a.until)) return
-  if (owner) {
-    for (const other of s.players) if (other.owner) releaseWorld(s, other, roomNow(s, now), true)
-    s.players = s.players.filter((a) => !a.owner)
-  }
+  if (owner) s.players = s.players.filter((a) => !a.owner)
   if ((!owner && s.locked) || s.players.length >= nicknames.length) return
   const slot = nicknames.findIndex((_, n) => !s.players.some((p) => p.slot === n))
   const p = { id: ++s.serial, slot, look: slot, token: crypto.randomUUID(), until: 0, quiet: false }
@@ -180,27 +141,7 @@ export function enter(s, key, token, now, owner = false) {
   } else s.host ??= p.id
   return p
 }
-function park(cart, pose) {
-  cart.x = pose.x
-  cart.z = pose.z
-  cart.yaw = pose.yaw
-}
-function copyDriver(s, c) {
-  const driver = s.players.find((p) => p.id === c.driver)
-  const guest = s.players.find((p) => p.id === c.passenger)
-  if (driver?.pose && guest) guest.pose = { ...driver.pose }
-}
-function disembark(s, id) {
-  const cart = s.carts.find((c) => c.driver === id || c.passenger === id)
-  if (!cart) return false
-  for (const p of s.players) if (p.id === id || p.id === cart.passenger) p.exiting = true
-  if (cart.driver === id) cart.driver = null
-  cart.passenger = null
-  return true
-}
 export function leave(s, p, now, explicit = false) {
-  disembark(s, p.id)
-  releaseWorld(s, p, roomNow(s, now), explicit)
   // A private draft goes only to the host it was submitted to.
   const withdrawn = []
   if (s.host === p.id)
@@ -229,9 +170,7 @@ export function handle(s, p, msg, now) {
     if (!Number.isSafeInteger(msg.command) || msg.command <= (p.command ?? 0)) return
     p.command = msg.command
   }
-  // A rider can always release a seat. Once empty this operation is a no-op.
-  if (msg.type === 'park') return disembark(s, p.id) ? changed : undefined
-  // Count other commands, including messages rejected below.
+  // Count every command, including the ones rejected below.
   p.budget = Math.min(26, (p.budget ?? 26) + Math.max(0, now - (p.refill ?? now)) * 0.018)
   p.refill = now
   if (p.budget < 1) return
@@ -239,88 +178,29 @@ export function handle(s, p, msg, now) {
   const host = s.host === p.id
   const target = s.players.find((v) => v.id === msg.id && v !== p)
   const t = roomNow(s, now)
-  if (
-    s.world.motion.falls[p.id] &&
-    ['object', 'buddy', 'talk', 'board', 'check', 'activity', 'press', 'next'].includes(msg.type)
-  )
-    return
   switch (msg.type) {
-    case 'buddy':
-    case 'talk':
     case 'environment':
-    case 'object':
-    case 'activity':
-      if (msg.type === 'activity' && msg.action === 'stack' && s.game?.name === 'lights') {
-        const g = s.game
-        // The room panel and Campus Games operate the same bank of switches.
-        if (msg.next && (!host || (g.done && g.stage + 1 === puzzles.length))) return
-        if (!worldCommand(s, p, msg, t, now)) return
-        Object.assign(g, s.world.activities.stack)
-        g.done = solved(g.stage, g.values)
-        g.last = p.id
-        return changed
-      }
       if (worldCommand(s, p, msg, t, now)) return { world: true }
       return
     case 'teleport': {
       if (!Number.isSafeInteger(msg.seq) || msg.seq <= (p.seq ?? -1)) return
       p.seq = msg.seq
-      const pose = teammateLanding(s, p, target, t)
+      const pose = teammateLanding(p, target)
       if (!pose) return { event: { type: 'teleportError', seq: msg.seq }, to: [p.id] }
       p.pose = pose
-      p.arrived = undefined
-      return {
-        event: { type: 'move', id: p.id, pose, jump: true, teleport: msg.seq },
-        world: activityJump(s, p, t),
-      }
+      p.lastMove = t
+      p.credit = 0.15
+      return { event: { type: 'move', id: p.id, pose, jump: true, teleport: msg.seq } }
     }
     case 'move': {
-      let pose = packPose(msg.pose)
-      if (!pose || s.carts.some((c) => c.passenger === p.id)) return
-      const cart = s.carts.find((c) => c.driver === p.id)
+      const pose = packPose(msg.pose)
+      if (!pose) return
       const was = p.pose
-      const jump = msg.jump === true
-      const race = !jump && runnerPose(s, p, t)
-      if (cart) {
-        if (
-          jump ||
-          pose.mode !== 2 ||
-          pose.room ||
-          Math.hypot(pose.x - cart.x, pose.z - cart.z) > 12
-        )
-          return { event: { type: 'correct', seq: msg.seq, pose: p.pose }, to: [p.id] }
-      }
-      const result = race ? { pose: race } : acceptMove(s, p, pose, t, jump)
-      if (!result?.pose)
+      const result = acceptMove(p, pose, t, msg.jump === true)
+      if (!result.pose)
         return was ? { event: { type: 'correct', seq: msg.seq, pose: was }, to: [p.id] } : undefined
-      if (result.pose.room && was && !was.room) {
-        for (const { buddy } of Object.values(s.world.motion.students))
-          if (buddy?.owner === p.id) buddy.goal = { x: was.x, z: was.z }
-      }
-      pose = p.pose = result.pose
-      if (cart) park(cart, pose)
-      if (cart?.passenger) copyDriver(s, cart)
-      const jumped = jump || result.jump || !was || was.room !== pose.room
-      const cancelled = jumped && activityJump(s, p, t)
-      if (s.game?.name === 'relay') {
-        const stop = course[s.game.stamps.length]
-        if (jumped || cart || pose.room || pose.mode === 1) p.arrived = undefined
-        if (
-          stop &&
-          !jumped &&
-          !cart &&
-          !pose.room &&
-          pose.mode !== 1 &&
-          Math.hypot(pose.x - stop.x, pose.z - stop.z) > 7
-        )
-          p.arrived = s.game.stamps.length
-      }
-      return {
-        event: { type: 'move', id: p.id, pose, jump: !!jumped },
-        except: p.id,
-        correct: result.correct,
-        world: result.changed || cancelled,
-      }
+      p.pose = result.pose
+      return { event: { type: 'move', id: p.id, pose, jump: !!result.jump }, except: p.id }
     }
     case 'rename': {
       const alias = roomAlias(msg.name)
@@ -371,31 +251,6 @@ export function handle(s, p, msg, now) {
       s.locked = true
       leave(s, target, now, true)
       return { save: true, kick: target.id }
-    case 'board': {
-      if (
-        !index(s.carts, msg.index) ||
-        !p.pose ||
-        p.pose.room ||
-        p.pose.mode === 1 ||
-        s.carts.some((c) => c.driver === p.id || c.passenger === p.id)
-      )
-        return
-      if (s.world.objects.seats[p.id]) return
-      const c = s.carts[msg.index]
-      if (Math.hypot(p.pose.x - c.x, p.pose.z - c.z) > 4.1) return
-      if (msg.seat === 'driver' && !c.driver) {
-        p.lastMove = undefined
-        p.credit = undefined
-        c.driver = p.id
-        p.pose = { ...p.pose, x: c.x, z: c.z, yaw: c.yaw, mode: 2, sitting: false }
-      } else if (msg.seat === 'passenger' && c.driver && !c.passenger) {
-        c.passenger = p.id
-        copyDriver(s, c)
-      } else return
-      p.exiting = false
-      p.arrived = undefined
-      return changed
-    }
     case 'emote':
     case 'chat': {
       if (p.quiet || !p.pose) return
@@ -440,55 +295,6 @@ export function handle(s, p, msg, now) {
       )
         return publish(s, target, request.text)
       return { event: { type: 'notice', text: 'Your message was not shared.' }, to: [target.id] }
-    }
-    case 'start': {
-      if (!host) return
-      if (msg.game === 'relay') {
-        s.game = { name: 'relay', stamps: [], done: false }
-        for (const a of s.players) a.arrived = undefined
-      } else if (msg.game === 'lights') {
-        s.world.activities.stack = { stage: 0, values: [...puzzles[0].initial] }
-        s.game = { name: 'lights', ...s.world.activities.stack, done: false }
-      } else if (msg.game === null) s.game = null
-      else return
-      return changed
-    }
-    case 'press': {
-      const g = s.game
-      if (g?.name !== 'lights' || g.done || !index(g.values, msg.index)) return
-      g.values = press(g.stage, g.values, msg.index)
-      g.done = solved(g.stage, g.values)
-      g.last = p.id
-      s.world.activities.stack = { stage: g.stage, values: g.values }
-      if (g.done && g.stage + 1 === puzzles.length)
-        s.world.activities.results.stack = { id: p.id, message: 'All houses unlocked!' }
-      return changed
-    }
-    case 'next': {
-      const g = s.game
-      if (!host || g?.name !== 'lights' || !g.done || g.stage + 1 >= puzzles.length) return
-      g.values = [...puzzles[++g.stage].initial]
-      s.world.activities.stack = { stage: g.stage, values: g.values }
-      g.done = false
-      return changed
-    }
-    case 'check': {
-      const g = s.game
-      if (
-        g?.name !== 'relay' ||
-        g.done ||
-        p.arrived !== g.stamps.length ||
-        !p.pose ||
-        p.pose.room ||
-        p.pose.mode === 1 ||
-        s.carts.some((c) => c.driver === p.id || c.passenger === p.id)
-      )
-        return
-      const stop = course[g.stamps.length]
-      if (Math.hypot(stop.x - p.pose.x, stop.z - p.pose.z) > 7) return
-      g.stamps.push(p.id)
-      g.done = g.stamps.length === course.length
-      return changed
     }
   }
 }

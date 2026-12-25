@@ -1,5 +1,6 @@
-import { validID } from '../src/together/protocol.js'
+import { protocol, validID } from '../src/together/protocol.js'
 
+// What the front door checks before a request reaches a room.
 export function roomPath(request) {
   const url = new URL(request.url)
   if (
@@ -12,6 +13,7 @@ export function roomPath(request) {
   if (validID(name) && url.pathname === '/_room/' + name) return name
 }
 
+// A page served by this same local server.
 export function loopback(request) {
   const url = new URL(request.url)
   return (
@@ -20,8 +22,28 @@ export function loopback(request) {
   )
 }
 
-export function serveRoom(request, env) {
-  const room = roomPath(request)
-  if (!room) return new Response(null, { status: 404 })
-  return env.ROOMS.getByName(room).fetch(request)
+// The sites that may use a deployed room server: a comma-separated list of
+// origins, such as https://example.org. Nothing is allowed without one.
+export function allowedOrigin(origin, list) {
+  if (typeof origin !== 'string' || typeof list !== 'string') return false
+  return list
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .includes(origin)
+}
+
+// The upgrade names the protocol, what the visitor wants and their keys.
+export function handshake(header) {
+  const [version, action, key, token, extra] = header?.split(/,\s*/) || []
+  const returning = action === 'return' || action === 'owner'
+  if (
+    version !== protocol ||
+    !['create', 'join', 'return', 'owner'].includes(action) ||
+    !validID(key) ||
+    extra !== undefined ||
+    (returning ? !validID(token) : token !== undefined)
+  )
+    return
+  return { action, key, token }
 }

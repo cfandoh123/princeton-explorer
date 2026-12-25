@@ -1,9 +1,10 @@
+// The room server on this computer, with the built site beside it.
+// npm run rooms builds the site and starts this.
 {
   "name": "princeton-explorer-local-rooms",
   "main": "worker.js",
   "compatibility_date": "2026-07-01",
   "workers_dev": false,
-  "rules": [{ "type": "Data", "globs": ["**/*.bin"], "fallthrough": true }],
   "preview_urls": false,
   "send_metrics": false,
   "assets": {

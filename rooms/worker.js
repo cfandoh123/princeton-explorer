@@ -1,16 +1,9 @@
-import { loopback, serveRoom } from './entry.js'
+import { loopback, roomPath, allowedOrigin, handshake } from './entry.js'
 import { MoveFrames } from './moveFrames.js'
-import { advanceWorld } from './world.js'
-import { admitJoin } from './admission.js'
+import { admitCreation, admitJoin } from './admission.js'
 import { roomNow, expired, nextRevision } from './lifetime.js'
 import { DurableObject } from 'cloudflare:workers'
-import {
-  protocol,
-  validID,
-  validCommand,
-  frameFits,
-  closeMessage,
-} from '../src/together/protocol.js'
+import { protocol, service, validCommand, frameFits, closeMessage } from '../src/together/protocol.js'
 import {
   lobby,
   enter,
@@ -23,15 +16,32 @@ import {
   restore,
 } from './state.js'
 
-import paths from '../src/wayfinding/links.bin'
-import { loadPaths } from './buddies.js'
-loadPaths(paths)
-
-const denied = () => new Response('Open a room from the simulator.', { status: 403 })
+// The front door. A page on this computer may open a room here while the
+// server runs locally. Elsewhere only the origins named in ALLOWED_ORIGINS
+// may, and each new room passes the shared creation limit first.
+const denied = () => new Response('Open a room from Princeton Explorer.', { status: 403 })
 export default {
-  fetch(request, env) {
-    if (!loopback(request)) return denied()
-    return serveRoom(request, env)
+  async fetch(request, env) {
+    const url = new URL(request.url)
+    const local = loopback(request)
+    const origin = request.headers.get('Origin')
+    const visitor = local || allowedOrigin(origin, env.ALLOWED_ORIGINS)
+    if (request.method === 'GET' && url.pathname === '/_room/status' && !url.search) {
+      const headers = { 'Cache-Control': 'no-store', Vary: 'Origin' }
+      if (visitor && origin) headers['Access-Control-Allow-Origin'] = origin
+      return Response.json({ service, protocol }, { headers })
+    }
+    const room = roomPath(request)
+    if (!room) return new Response(null, { status: 404 })
+    const shake = handshake(request.headers.get('Sec-WebSocket-Protocol'))
+    if (!visitor || !shake) return denied()
+    if (shake.action === 'create' && !local) {
+      const reserve = await env.ROOMS.getByName('admission').fetch('https://rooms/reserve', {
+        method: 'POST',
+      })
+      if (!reserve.ok) return new Response(null, { status: reserve.status })
+    }
+    return env.ROOMS.getByName(room).fetch(request)
   },
 }
 
@@ -67,23 +77,17 @@ export class CampusRoom extends DurableObject {
     }
   }
   fetch(request) {
-    if (new URL(request.url).pathname === '/_room/status')
-      return Response.json(
-        { service: 'campus-rooms', protocol },
-        { headers: { 'Cache-Control': 'no-store' } },
-      )
+    // One instance, named admission, only counts new rooms. It holds no
+    // visitor identifiers, room names or invitation keys.
+    if (request.method === 'POST' && new URL(request.url).pathname === '/reserve') {
+      const allowed = admitCreation(this.ctx.storage.kv, Date.now())
+      return new Response(null, { status: allowed ? 204 : 429 })
+    }
     // Credentials travel in the upgrade, never in a request URL. The
     // server acknowledges only the application protocol.
-    const [version, action, key, token, extra] =
-      request.headers.get('Sec-WebSocket-Protocol')?.split(/,\s*/) || []
-    if (
-      version !== protocol ||
-      !['create', 'join', 'return', 'owner'].includes(action) ||
-      !validID(key) ||
-      extra !== undefined ||
-      (['return', 'owner'].includes(action) ? !validID(token) : token !== undefined)
-    )
-      return denied()
+    const shake = handshake(request.headers.get('Sec-WebSocket-Protocol'))
+    if (!shake) return denied()
+    const { action, key, token } = shake
     const { 0: client, 1: server } = new WebSocketPair()
     const reject = (code) => {
       server.accept()
@@ -94,10 +98,7 @@ export class CampusRoom extends DurableObject {
     const now = Date.now()
     if (action === 'join' && !admitJoin(this.joinGate, now)) return reject(4009)
     this.expireIdle()
-    if (this.state) {
-      prune(this.state, now)
-      this.expireLegacy()
-    }
+    if (this.state) prune(this.state, now)
     const state = this.state
     const fresh = action === 'create'
     const room = fresh ? lobby(key, now) : state
@@ -144,19 +145,11 @@ export class CampusRoom extends DurableObject {
     this.state = undefined
     return true
   }
-  expireLegacy() {
-    // Before v2, rooms had neither a persistent owner nor a delete control.
-    if (this.state.ownerKey || this.state.players.length) return false
-    this.ctx.storage.kv.delete('room')
-    this.state = undefined
-    return true
-  }
   save() {
-    if (this.expireIdle() || this.expireLegacy()) return
+    if (this.expireIdle()) return
     const s = this.state
     nextRevision(s)
     this.checkpoint()
-    this.schedule()
     let next = s.expiresAt ?? Infinity
     const state = snapshot(s)
     for (const p of s.players) {
@@ -186,45 +179,22 @@ export class CampusRoom extends DurableObject {
       if (JSON.stringify(value) !== this.lastWorld.get(key)) changes[key] = value
     }
     if (!Object.keys(changes).length) return
-    if (changes.motion) {
-      // A collision can dismount someone who hasn't sent input (for example
-      // while their map is open). Update existing observers and the socket
-      // attachment together so recovery never brings back the old bicycle.
-      const before = JSON.parse(this.lastWorld.get('motion')).falls
-      for (const player of s.players) {
-        const { id, pose } = player
-        const hit = changes.motion.falls[id]
-        if (before[id]?.time === hit?.time) continue
-        this.sockets.get(id)?.serializeAttachment(attachment(player))
-        if (!hit || !pose) continue
-        this.moves.delete(id)
-        for (const socket of this.sockets.values()) {
-          this.distant?.get(socket)?.delete(id)
-          this.send(socket, { type: 'move', id, pose })
-        }
-      }
-    }
     nextRevision(s)
     this.checkpoint()
     const event = { type: 'world', revision: s.revision, now: roomNow(s, Date.now()), changes }
     for (const ws of this.sockets.values()) this.send(ws, event)
   }
+  // Positions go out twenty times a second, in one frame per visitor. The
+  // timer runs only while there is a position waiting, so a room where
+  // everyone stands still does no work and can sleep.
   schedule() {
-    if (this.timer || !this.sockets.size) return
-    // Timed actions use absolute room time. No catch-up loop after an idle spell.
+    if (this.timer || !this.moves.size) return
     this.timer = setTimeout(() => {
       this.timer = null
-      if (!this.state || !this.sockets.size) return
-      const wall = Date.now()
-      const now = roomNow(this.state, wall)
-      if (this.moves.size)
-        this.frames.collect(() => {
-          for (const id of this.moves.keys()) this.flushMove(id)
-        })
-      if (advanceWorld(this.state, now)) this.publishWorld()
-      // Bound the rollback on a hard process stop. Normal closes save exactly.
-      if (wall - this.lastCheckpoint >= 5000) this.checkpoint()
-      this.schedule()
+      if (!this.state) return
+      this.frames.collect(() => {
+        for (const id of this.moves.keys()) this.flushMove(id)
+      })
     }, 50)
   }
   alarm() {
@@ -239,7 +209,7 @@ export class CampusRoom extends DurableObject {
   disconnect(ws, explicit) {
     const p = this.member(ws)
     if (!p) return
-    // A link can close between receipt and the scheduled simulation tick.
+    // A link can close between receipt and the scheduled tick.
     this.flushMove(p.id)
     this.sockets.delete(p.id)
     const withdrawn = leave(this.state, p, Date.now(), explicit)
@@ -286,40 +256,39 @@ export class CampusRoom extends DurableObject {
       return ws.close(1007, 'Expected JSON')
     }
     if (!validCommand(msg)) return
-    // Sample ordinary movement once per simulation tick, using its original
-    // receive time for speed checks. Never reorder actions before their poses.
-    if (msg?.type === 'move') {
+    // Sample ordinary movement once per tick, using its original receive
+    // time for the speed check. Never reorder actions before their positions.
+    if (msg.type === 'move') {
       if (!Number.isSafeInteger(msg.seq) || msg.seq <= (p.seq ?? -1)) return
       p.seq = msg.seq
-      if (!msg.jump && p.pose && !this.state.world.motion.falls[p.id]) {
+      if (!msg.jump && p.pose) {
         this.moves.set(p.id, { ws, p, msg, at: Date.now() })
+        this.schedule()
         return
       }
     }
     this.flushMove(p.id)
-    if (msg?.type === 'teleport') {
-      const car = this.state.carts.find((c) => c.passenger === msg.id)
-      this.flushMove(car?.driver ?? msg.id)
-    }
-    if (msg?.type === 'leave') {
+    if (msg.type === 'teleport') this.flushMove(msg.id)
+    if (msg.type === 'leave') {
       this.disconnect(ws, true)
       return ws.close(4000, 'Left the room')
     }
-    if (msg?.type === 'delete' && p.owner) {
+    if (msg.type === 'delete') {
+      if (!p.owner) return
       this.ctx.storage.kv.delete('room')
       this.ctx.storage.deleteAlarm()
       clearTimeout(this.timer)
       this.timer = null
       this.state = undefined
-      for (const socket of this.sockets.values()) socket.close(4004, 'World deleted')
+      for (const socket of this.sockets.values()) socket.close(4004, 'Room deleted')
       this.moves.clear()
       this.sockets.clear()
       return
     }
-    if (msg?.type === 'resync') {
+    if (msg.type === 'resync') {
       if (!p.resync || Date.now() - p.resync > 500) {
-        // Snapshot a complete input boundary. Every peer may have sent a
-        // position since the last tick, even when the requesting peer hasn't.
+        // Snapshot a complete input boundary. Every visitor may have sent a
+        // position since the last tick, even when this one has not.
         this.frames.collect(() => {
           for (const id of this.moves.keys()) this.flushMove(id)
         })
@@ -340,29 +309,12 @@ export class CampusRoom extends DurableObject {
   apply(ws, p, msg, wall) {
     const result = handle(this.state, p, msg, wall)
     if (!result) {
-      if (
-        ['environment', 'object', 'activity', 'talk', 'buddy'].includes(msg?.type) &&
-        p.budget >= 1
-      ) {
+      if (msg.type === 'environment' && p.budget >= 1) {
         this.send(ws, snapshot(this.state))
-        this.send(ws, {
-          type: 'notice',
-          text:
-            msg.type === 'object' && msg.action === 'sit'
-              ? 'That seat is unavailable.'
-              : 'That action is unavailable. Check your position or try again.',
-        })
+        this.send(ws, { type: 'notice', text: 'Only the host sets the time and weather.' })
       }
-      if (['board', 'check', 'chat'].includes(msg?.type))
-        this.send(ws, {
-          type: 'notice',
-          text:
-            msg.type === 'board'
-              ? 'That seat is unavailable.'
-              : msg.type === 'check'
-                ? 'Approach the checkpoint on foot or by bike from outside the seven-metre circle.'
-                : 'Message held back. Wait a moment and keep it short.',
-        })
+      if (msg.type === 'chat')
+        this.send(ws, { type: 'notice', text: 'Message held back. Wait a moment and keep it short.' })
       return
     }
     if (result.kick) {
@@ -370,36 +322,34 @@ export class CampusRoom extends DurableObject {
       this.moves.delete(result.kick)
       this.sockets.delete(result.kick)
     }
-    if (result.save) this.save()
-    else {
-      if (ws.readyState === WebSocket.OPEN) ws.serializeAttachment(attachment(p))
-      if (result.world) this.publishWorld()
-      if (!result.event) return
-      if (result.correct) this.send(ws, { type: 'correct', pose: p.pose, seq: msg.seq })
-      if (msg.type === 'judge') {
-        const sender = this.state.players.find((v) => v.id === msg.id)
-        if (sender) this.sockets.get(sender.id)?.serializeAttachment(attachment(sender))
-      }
-      if (result.event.type === 'review') {
-        this.send(ws, { type: 'notice', text: 'Sent for host review.' })
-        const deadlines = this.state.players.map((p) => p.until || p.pending?.expires || Infinity)
-        this.ctx.storage.setAlarm(Math.min(...deadlines))
-      }
-      for (const [id, socket] of this.sockets) {
-        if (result.except === id || (result.to && !result.to.includes(id))) continue
-        if (result.event.type === 'move' && !result.event.jump && !result.correct) {
-          const other = this.state.players.find((a) => a.id === id)?.pose
-          const far =
-            other &&
-            (other.room !== p.pose.room || Math.hypot(other.x - p.pose.x, other.z - p.pose.z) > 110)
-          if (far && !this.state.carts.some((c) => c.driver === p.id)) {
-            this.queueDistant(socket, result.event)
-            continue
-          }
+    if (result.save) return this.save()
+    if (ws.readyState === WebSocket.OPEN) ws.serializeAttachment(attachment(p))
+    if (result.world) this.publishWorld()
+    if (!result.event) return
+    if (msg.type === 'judge') {
+      const sender = this.state.players.find((v) => v.id === msg.id)
+      if (sender) this.sockets.get(sender.id)?.serializeAttachment(attachment(sender))
+    }
+    if (result.event.type === 'review') {
+      this.send(ws, { type: 'notice', text: 'Sent for host review.' })
+      const deadlines = this.state.players.map((v) => v.until || v.pending?.expires || Infinity)
+      this.ctx.storage.setAlarm(Math.min(...deadlines))
+    }
+    for (const [id, socket] of this.sockets) {
+      if (result.except === id || (result.to && !result.to.includes(id))) continue
+      if (result.event.type === 'move' && !result.event.jump) {
+        // Someone far away needs a position only a few times a second.
+        const other = this.state.players.find((a) => a.id === id)?.pose
+        const far =
+          other &&
+          (other.room !== p.pose.room || Math.hypot(other.x - p.pose.x, other.z - p.pose.z) > 110)
+        if (far) {
+          this.queueDistant(socket, result.event)
+          continue
         }
-        if (result.event.type === 'move') this.distant?.get(socket)?.delete(p.id)
-        this.send(socket, result.event)
       }
+      if (result.event.type === 'move') this.distant?.get(socket)?.delete(p.id)
+      this.send(socket, result.event)
     }
   }
   queueDistant(socket, event) {

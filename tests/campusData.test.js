@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { test, expect } from 'vitest'
 import campus from '../public/data/princeton/campus.json'
 import terrain from '../public/data/princeton/terrain.json'
@@ -182,5 +183,25 @@ test('a building blocks its footprint up to its roof, but not its court or archw
 
 test('packed survey heights unpack to the same samples', () => {
   const samples = Int16Array.from({ length: 4000 }, (_, i) => Math.round(2000 * Math.sin(i / 37) + 1500 * Math.cos(i / 5)))
-  expect(unpackHeights(packHeights(samples))).toEqual(samples)
+  // The same samples as one row, as a grid, and as a grid with a short last row.
+  for (const width of [undefined, 80, 64, 37, 1])
+    expect(unpackHeights(packHeights(samples, width), width)).toEqual(samples)
+  // The largest steps the survey's sixteen bits can hold, in every direction.
+  const steep = Int16Array.from([-32768, 32767, -32768, 32767, 32767, -32768, 0, -1, 1, 32767, -32768, 12])
+  for (const width of [undefined, 3, 4]) expect(unpackHeights(packHeights(steep, width), width)).toEqual(steep)
+  // A tilted plane is guessed exactly, so everything past its first row and column packs to zeros.
+  const plane = Int16Array.from({ length: 60 * 40 }, (_, i) => 500 + 3 * (i % 60) - 7 * Math.floor(i / 60))
+  const packed = packHeights(plane, 60)
+  expect(unpackHeights(packed, 60)).toEqual(plane)
+  expect(packed.filter(Boolean).length).toBeLessThan(2 * (60 + 40))
+})
+
+test('the packed survey of this campus unpacks to the survey', () => {
+  const file = readFileSync('public/data/princeton/relief.bin')
+  const samples = new Int16Array(file.buffer, file.byteOffset, file.length / 2)
+  expect(samples.length).toBe(relief.width * relief.height)
+  const unpacked = unpackHeights(packHeights(samples, relief.width), relief.width)
+  let different = 0
+  for (let i = 0; i < samples.length; i++) if (unpacked[i] !== samples[i]) different++
+  expect(different).toBe(0)
 })

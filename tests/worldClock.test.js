@@ -25,14 +25,15 @@ test('sky and wind are anchored to room time, including after a speed change', (
   for (const bad of [
     { action: 'time', ms, speed: 8000 },
     { action: 'weather', kind: 'bogus', wind: 4 },
-    { action: 'era', year: 2045 },
+    { action: 'season', name: 'winter' },
   ])
     expect(changeEnvironment(w, bad, 0)).toBe(false)
 })
 test('a summer night and a sleeping live room follow the wall clock', () => {
   const wall = Date.UTC(2026, 6, 7, 7, 15)
   const world = environment(wall)
-  expect(world.clock.ms).toBe(Date.UTC(2026, 6, 7, 21, 30))
+  // 2:30 in the afternoon in Princeton, which is 18:30 UTC in summer.
+  expect(world.clock.ms).toBe(Date.UTC(2026, 6, 7, 18, 30))
   const s = { world, elapsed: 0 }
   wake(s, wall)
   changeEnvironment(world, { action: 'time', live: true, speed: 1 }, 0, wall)

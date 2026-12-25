@@ -25,3 +25,24 @@ jobs:
         with:
           name: campus-screenshots-${{ matrix.shard }}
           path: test-results/
+
+  # Two browsers in one private room, and a full room of eight, against the
+  # room server running on the test machine.
+  rooms:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:rooms -- --trace retain-on-failure
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: room-test-failure
+          path: .cache/rooms/test-results/
+          if-no-files-found: ignore

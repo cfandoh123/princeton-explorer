@@ -1,0 +1,240 @@
+/* The room button, its panel and the name tags above other visitors. */
+#together {
+  position: relative;
+}
+#together[data-count] svg {
+  color: #73e6bb;
+}
+#together[data-count]::after {
+  content: attr(data-count);
+  position: absolute;
+  top: 0;
+  right: 0;
+  line-height: 16px;
+  font-size: 11px;
+  min-width: 16px;
+  border-radius: 10px;
+  background: #173d38;
+  color: #95f9ca;
+}
+#together[data-review]::after {
+  content: attr(data-review);
+  background: #ff9956;
+  color: #162738;
+}
+.visitor-name,
+#room-flash {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  padding: 5px 10px;
+  background: #102335e6;
+  border-radius: 8px;
+  font-size: 12px;
+  color: white;
+  pointer-events: none;
+  text-align: center;
+  font-weight: 750;
+}
+.visitor-name {
+  border-bottom: 3px solid var(--visitor);
+}
+#room-flash {
+  left: 50%;
+  top: calc(100px + env(safe-area-inset-top));
+  max-width: min(340px, 86vw);
+  width: max-content;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  padding: 9px 14px;
+  transform: translateX(-50%);
+}
+#room-panel,
+.room-body {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+#room-panel .room-intro {
+  font-weight: 800;
+  font-size: 17px;
+  color: white;
+}
+#room-panel .room-subhead,
+#room-notice,
+.room-feedback {
+  color: #ffc49b;
+  font-size: 13px;
+  font-weight: 720;
+}
+#room-notice:empty {
+  display: none;
+}
+#room-panel button:not(.room-exit) {
+  background: #ffffff0c;
+  min-height: 39px;
+}
+#room-panel button:disabled {
+  cursor: default;
+  opacity: 0.62;
+}
+#room-panel button:not(:disabled):hover {
+  background: #ffffff1c;
+}
+#room-panel button.room-action {
+  background: #ff813c;
+  color: #192838;
+}
+#room-panel button.room-action:not(:disabled):hover {
+  background: #ff9d68;
+}
+.room-exit {
+  color: #f8b798;
+  justify-self: center;
+}
+#room-panel form input,
+#room-panel input[readonly] {
+  box-sizing: border-box;
+  color: white;
+  background: #0c1d2a;
+  padding: 11px;
+  font-size: 16px;
+  width: 100%;
+  flex: 1;
+  min-width: 0;
+  border: var(--line);
+  border-radius: 10px;
+}
+#room-panel input::placeholder {
+  color: #a6b3c0;
+}
+#room-panel .room-tabs button {
+  flex: 1;
+  padding: 10px 6px;
+  background: none;
+  position: relative;
+  color: #b3c5d4;
+}
+#room-panel .room-tabs button[aria-pressed='true'] {
+  color: white;
+  background: #ffffff15;
+}
+.room-tabs b {
+  color: #ffad76;
+}
+.room-controls .room-action {
+  flex: 1.55;
+}
+.room-list {
+  border-block: var(--line);
+}
+.room-player {
+  padding: 10px 0;
+  gap: 10px;
+}
+.room-player + .room-player {
+  border-top: var(--line);
+}
+.room-player i {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+.room-player div {
+  flex: 1;
+}
+#room-panel .room-player button,
+.room-quick button {
+  font-size: 12px;
+  padding: 7px;
+}
+.room-palette {
+  justify-content: space-between;
+  gap: 0;
+}
+#room-panel .room-palette button {
+  flex: 1;
+  padding: 0;
+  background: none;
+}
+.room-palette button::after {
+  display: block;
+  content: '';
+  width: clamp(20px, 6vw, 27px);
+  height: clamp(20px, 6vw, 27px);
+  background: var(--visitor);
+  border-radius: 50%;
+}
+.room-palette [aria-pressed='true']::after {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+.room-quick {
+  flex-wrap: wrap;
+}
+.room-quick button {
+  flex: auto;
+}
+.room-reactions button {
+  font-size: 20px;
+}
+.room-log {
+  max-height: 132px;
+  overflow: auto;
+  line-height: 1.65;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.room-log strong {
+  color: #a3dfce;
+}
+.room-request {
+  padding: 14px;
+  border-radius: 10px;
+  background: #102232;
+}
+#room-panel .room-request p + p {
+  margin: 6px 0 10px;
+  color: white;
+  font-size: 16px;
+}
+.room-request button + button {
+  margin-left: 8px;
+}
+@media (max-width: 480px) {
+  #hud:has(#together) #brand div {
+    display: none;
+  }
+  /* The solo layout hides the symbol on the narrowest phones. Keep it
+     here because the room button takes the space of the wordmark. */
+  #hud:has(#together) #brand svg {
+    display: block;
+  }
+  dialog:has(#room-panel) {
+    padding: 16px;
+  }
+  .room-player {
+    gap: 6px;
+  }
+  .room-controls button {
+    padding: 10px 6px;
+  }
+}
+@media (max-width: 350px) {
+  dialog:has(#room-panel) {
+    max-height: calc(100dvh - 24px);
+  }
+  #room-panel,
+  .room-body {
+    gap: 9px;
+  }
+  #room-panel .room-player i {
+    display: none;
+  }
+  #room-panel .room-player button {
+    font-size: 11px;
+  }
+}
+.photo .visitor-name {
+  display: none;
+}

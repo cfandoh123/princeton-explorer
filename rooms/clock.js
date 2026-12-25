@@ -1,19 +1,20 @@
 import { presets } from '../src/conditions.js'
+import record from '../public/data/princeton/place.json' with { type: 'json' }
 
+// A room keeps one clock and one sky for everyone in it. The host sets them.
 const local = new Intl.DateTimeFormat('en-US', {
   hourCycle: 'h23',
   hour: 'numeric',
-  timeZone: 'America/Los_Angeles',
+  timeZone: record.timezone,
 })
-const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Los_Angeles' })
+const day = new Intl.DateTimeFormat('sv-SE', { timeZone: record.timezone })
 export function environment(wall) {
   // Start at local 2:30 pm, after the daylight-saving change on either transition day.
-  const start = Date.parse(day.format(wall) + 'T22:30:00Z')
+  const start = Date.parse(day.format(wall) + 'T19:30:00Z')
   const ms = start + (14 - Number(local.format(start))) * 3600000
   return {
     clock: { ms, speed: 1, at: 0, live: false },
     climate: { kind: 'fair', wind: 0, travel: 0, at: 0 },
-    era: 2026,
   }
 }
 export function worldDate({ clock }, now) {
@@ -46,8 +47,6 @@ export function changeEnvironment(world, msg, now, wall = Date.now()) {
     const prev = world.climate
     const travel = prev.travel + (now - prev.at) * 0.001 * prev.wind
     world.climate = { kind: msg.kind, wind: msg.wind, travel, at: now }
-  } else if (msg.action === 'era' && [1910, 1957, 2026].includes(msg.year)) {
-    world.era = msg.year
   } else return false
   return true
 }

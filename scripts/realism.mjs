@@ -66,8 +66,8 @@ const hooks = {
     if (file.endsWith('/src/heights.js')) {
       return code
         .replace('const buf = await', "performance.mark('height-stream'); const buf = await")
-        .replace('return unpackHeights(new Uint8Array(buf))',
-          "{ const relief = unpackHeights(new Uint8Array(buf)); performance.mark('height-decoded'); return relief }")
+        .replace('return unpackHeights(new Uint8Array(buf), survey.width)',
+          "{ const relief = unpackHeights(new Uint8Array(buf), survey.width); performance.mark('height-decoded'); return relief }")
     }
     if (file.endsWith('/src/surfaceBake.js')) {
       return code.replace('pending.get(data.kind)', `

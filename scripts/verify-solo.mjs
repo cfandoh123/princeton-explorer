@@ -6,7 +6,7 @@ const scripts = readdirSync(dir, { recursive: true }).filter((name) => name.ends
 if (!scripts.includes('sw.js')) throw Error('Missing offline installer')
 for (const path of scripts) {
   if (
-    /campus-room-v\d|Create private room|\/_room\/|princeton\.privateWorld\./.test(
+    /princeton-room-v\d|Create private room|\/_room\/|princeton\.privateWorld\./.test(
       readFileSync(join(dir, path), 'utf8'),
     )
   )

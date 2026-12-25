@@ -73,6 +73,8 @@ The clock button opens **Sky & time**. Follow live Princeton time, jump to after
 
 Press **Esc** or the gear button to return to the campus view, change the graphics quality, switch the ground view, install the site as an app, or open photo view. The music button beside it turns the soundtrack on and off.
 
+If a building, a room or a label looks wrong, choose **Report a fix** at the bottom of the menu. It opens a new issue on GitHub with the place and a link to your view already filled in. Nothing is sent until you submit it there.
+
 ## Links
 
 A link can open on a place. Add one of these to the address:
@@ -91,6 +93,18 @@ npm run dev
 ```
 
 `npm test` runs the unit tests, `npm run build` makes the production build and `npm run preview` serves it.
+
+### Play together on one computer
+
+Private rooms are being built. They are not on the public site yet, but they run on your own computer:
+
+```
+npm run rooms
+```
+
+Open http://127.0.0.1:4201, choose the Play together button at the top right and create a private room. Copy the invitation and open it in a second tab or browser profile. Up to eight visitors share a room. Each sees the others' tigers, with a name and a scarf colour, on campus, on the map and inside rooms. The People list has a Go to button for each visitor. The Nearby tab has quick phrases, reactions and typed messages, which the host reviews before guests' messages are shown. The host sets the time and weather for everyone, and can pin a meeting place, lock the room, mute or remove a visitor.
+
+`npm run test:rooms` runs the browser tests for rooms.
 
 ## How accurate it is
 

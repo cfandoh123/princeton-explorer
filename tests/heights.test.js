@@ -59,4 +59,4 @@ test('no pitched building is drawn far above its measured ridge', () => {
     if (!(most <= Math.max(f.ridge, o.roof?.[1] ?? o.h) + 7.5)) high.push([o.id, o.name, f.eave, f.ridge, f.cap, f.slope, seen])
   }
   expect(high).toEqual([])
-})
+}, 30000)

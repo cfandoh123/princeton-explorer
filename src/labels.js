@@ -101,7 +101,7 @@ export function labels(list, jump) {
 
 // The whole map in a dialog. Drag to pan, scroll or use the buttons to
 // zoom, click a spot to fly there, or search for a building by name.
-export function openMap(draw, list, p, jump, route = []) {
+export function openMap(draw, list, p, jump, route = [], marks) {
   modal(
     'Campus map',
     `<div id="plan"><canvas width="1400" height="1400"></canvas><b>↑ N</b><div><button aria-label="Zoom in">+</button><button aria-label="Zoom out">−</button></div></div>
@@ -128,6 +128,7 @@ export function openMap(draw, list, p, jump, route = []) {
       if (!canvas.isConnected) return
       clampView()
       draw(canvas, p, r, x, z, (ctx, s) => {
+        marks?.(ctx, s)
         if (r > 520) return
         ctx.font = `600 ${12.5 / s}px Manrope Variable, sans-serif`
         ctx.textAlign = 'center'
