@@ -2,6 +2,8 @@
 
 Walk, bike and fly through a 3D model of the Princeton University campus in your browser. You play a tiger. The model runs from Nassau Street down to Lake Carnegie and from the Graduate College to the stadium: 1,572 buildings on surveyed ground, 61 rooms to go inside, students to talk to, a 20-stop tour and five games.
 
+**[Play Princeton Explorer](https://cfandoh123.github.io/princeton-explorer/)**
+
 Princeton Explorer is an independent project and is not affiliated with Princeton University.
 
 ## Getting around
