@@ -61,6 +61,11 @@ svg {
 }
 #loading span {
   color: #cbd7e2;
+  /* Room for a sentence when the start cannot finish and says why. */
+  max-width: min(460px, 88vw);
+  margin: 0 auto;
+  line-height: 1.45;
+  text-wrap: balance;
 }
 #retry a {
   margin: 5px 8px;

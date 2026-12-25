@@ -54,13 +54,34 @@ const roomReady = roomHost && !localRooms && waitForRooms(roomHost, window, () =
   reload.onclick = () => location.reload()
   document.body.append(reload)
 })
+// The first step downloads the campus and starts 3D graphics. When either
+// cannot finish, the loading screen says which and what to try, instead of
+// waiting on its first line.
+let slow
+function halt(message, error) {
+  clearTimeout(slow)
+  $('#loading span').textContent = message
+  $('#retry').hidden = false
+  throw error
+}
+const pending = new Set()
+const part = (name, download) => {
+  pending.add(name)
+  return download.then((value) => (pending.delete(name), value))
+}
+slow = setTimeout(() => {
+  if (pending.size) $('#loading span').textContent = 'Still downloading ' + [...pending].join(' and ') + '…'
+}, 12000)
 const [data, terrain, stars, relief] = await Promise.all([
-  load('campus'),
-  load('terrain'),
-  load('stars', './data/'),
-  loadHeights(edition),
+  part('the map', load('campus')),
+  part('the ground', load('terrain')),
+  part('the stars', load('stars', './data/')),
+  part('the ground heights', loadHeights(edition)),
   import.meta.env.PROD && checkForUpdate(),
-])
+]).catch((error) =>
+  halt('Could not download ' + [...pending].join(' and ') + '. Check your connection, then reload.', error),
+)
+clearTimeout(slow)
 terrain.relief = relief
 const canvas = $('#world')
 const compact = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
@@ -70,10 +91,23 @@ const graphics = qualityController(readQuality(), compact)
 // WebGL chooses its GPU when the context is created. Auto may temporarily
 // reach Maximum, but only a deliberate Maximum launch asks for more power.
 const performanceGPU = graphics.choice === 'maximum'
-const renderer = new T.WebGLRenderer({
-  canvas, antialias: !compact,
-  powerPreference: performanceGPU ? 'high-performance' : 'default',
-})
+function startGraphics() {
+  try {
+    return new T.WebGLRenderer({
+      canvas, antialias: !compact,
+      powerPreference: performanceGPU ? 'high-performance' : 'default',
+    })
+  } catch (error) {
+    // A browser turns 3D graphics off after its graphics process has crashed
+    // a few times, when too many pages are drawing 3D, or by a setting.
+    halt(
+      'This browser could not start 3D graphics. Close other tabs that show 3D, restart the browser and reload. ' +
+        'If it still fails, turn on graphics acceleration in the browser’s settings.',
+      error,
+    )
+  }
+}
+const renderer = startGraphics()
 const stats = frameStats()
 let startup, contextLosses = 0
 // Include all passes, even a reflection, in the same sample.
