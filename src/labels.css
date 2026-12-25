@@ -1,0 +1,105 @@
+/* The square map, its search field and the header all fit without scrolling. */
+dialog:has(#plan) {
+  width: min(94vw, 66dvh);
+  max-width: none;
+}
+#plan {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #c9dcb4;
+}
+#plan canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+#plan b {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  background: var(--glass);
+  color: white;
+  border-radius: 9px;
+  font-size: 11px;
+  padding: 6px 8px;
+}
+#plan div {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+#plan div button {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 9px;
+  background: var(--glass);
+  font-size: 18px;
+}
+#find {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0 2px;
+}
+#find input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: #24394a;
+  border: var(--line);
+  color: inherit;
+  font: inherit;
+}
+#find + p {
+  margin: 6px 0 0;
+  font-size: 12px;
+  opacity: .8;
+}
+#tour {
+  margin-top: 10px;
+  font-size: 13px;
+}
+#tour summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#tour ol {
+  columns: 2;
+  margin: 8px 0 0;
+  padding-left: 22px;
+}
+#tour li {
+  break-inside: avoid;
+  margin-bottom: 3px;
+}
+#tour button {
+  padding: 2px 0;
+  background: none;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#card footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+#card footer span {
+  flex: 1;
+  opacity: .75;
+}
+#card footer button {
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: #ffffff1c;
+}

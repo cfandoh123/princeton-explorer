@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"
+    />
+    <link rel="preload" as="fetch" crossorigin href="./data/princeton/campus.json?v=princeton1" />
+    <link rel="preload" as="fetch" crossorigin href="./data/princeton/terrain.json?v=princeton1" />
+    <title>Princeton Explorer</title>
+    <meta name="theme-color" content="#162738" />
+    <link rel="manifest" href="./app.webmanifest" />
+    <link rel="icon" href="./campus-192.png" />
+    <link rel="apple-touch-icon" href="./campus-192.png" />
+  </head>
+  <body>
+    <div id="loading" role="status">
+      <strong>Princeton Explorer</strong>
+      <span>Loading the campus…</span>
+      <div id="retry" hidden>
+        <a href="./">Reload campus</a>
+        <a href="?restore=previous" hidden>Open previous offline copy</a>
+      </div>
+      <p class="affiliation">Princeton Explorer is an independent project and is not affiliated with Princeton University.<br>Elevation from the 2015 DVRPC LiDAR survey, New Jersey Office of GIS. Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></p>
+    </div>
+    <script>
+      // Stay usable even if the main module failed before it could draw the menu.
+      setTimeout(() => {
+        const retry = document.getElementById('retry')
+        if (!retry) return
+        retry.hidden = false
+        const url = new URL(location.href)
+        url.searchParams.delete('restore')
+        const [reload, restore] = retry.querySelectorAll('a')
+        reload.href = url.href
+        if (reload.href === location.href) reload.onclick = () => { location.reload(); return false }
+        const worker = navigator.serviceWorker?.controller
+        if (!worker) return
+        const {port1, port2} = new MessageChannel()
+        port1.onmessage = ({data}) => {
+          port1.close()
+          if (!data?.previous || data.previous === document.documentElement.dataset.release) return
+          url.searchParams.set('restore', data.previous)
+          restore.href = url.href
+          restore.hidden = false
+        }
+        worker.postMessage('campus-editions', [port2])
+      }, 16000)
+    </script>
+    <canvas id="world"></canvas>
+    <div id="hud"></div>
+    <dialog></dialog>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

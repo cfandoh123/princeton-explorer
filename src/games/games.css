@@ -1,0 +1,109 @@
+#gameView {
+  display: block;
+  width: 100%;
+  aspect-ratio: 360 / 220;
+  border-radius: 12px;
+  background: #20303c;
+}
+body.gaming dialog {
+  width: min(460px, 94vw);
+}
+#gameStatus {
+  min-height: 1.4em;
+  margin: 10px 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+#gameAct {
+  width: 100%;
+  min-height: 54px;
+  justify-content: center;
+  font-size: 17px;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* Where to stop the aim: the middle of the bar is straight down the field. */
+.aim,
+.catch {
+  position: relative;
+  height: 12px;
+  margin: 14px 0;
+  border-radius: 7px;
+  background: linear-gradient(90deg, #e1e7e8 44%, #ff7028 44% 56%, #e1e7e8 56%);
+}
+.catch {
+  background: linear-gradient(90deg, #ffffff29 36%, #ff762b 36% 64%, #ffffff29 64%);
+}
+.aim b,
+.catch i {
+  position: absolute;
+  top: -5px;
+  width: 5px;
+  height: 22px;
+  margin-left: -3px;
+  border: 1px solid #fff;
+  background: #10253c;
+}
+.catch i {
+  width: 16px;
+  height: 16px;
+  top: -2px;
+  margin-left: -8px;
+  border-radius: 50%;
+  background: #fff;
+  border: 0;
+  box-shadow: 0 0 0 2px #1325328a;
+}
+.meter b {
+  margin-left: -3px;
+}
+/* The band a kick wants is lower than a free throw's, and overhitting hooks. */
+.meter.kick {
+  background: linear-gradient(90deg, #e1e7e8 45%, #ff7028 45% 86%, #c9433a 86%);
+}
+.clue {
+  font-size: 17px;
+  line-height: 1.45;
+}
+.clue small {
+  display: block;
+  color: #ffb379;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  font-size: 11px;
+  margin-bottom: 6px;
+}
+ol.found {
+  margin: 8px 0;
+  padding-left: 22px;
+  color: #c9d6dc;
+  font-size: 14px;
+}
+#hud #trail {
+  left: 50%;
+  transform: translateX(-50%);
+  top: calc(var(--edge) + 44px);
+  padding: 8px 14px;
+  gap: 8px;
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  white-space: nowrap;
+}
+#hud #trail svg {
+  width: 17px;
+  height: 17px;
+}
+#hud #trail[hidden],
+.indoors #hud #trail,
+.photo #hud #trail {
+  display: none;
+}
+@media (max-width: 700px) {
+  #hud #trail {
+    top: 78px;
+    font-size: 12px;
+    padding: 7px 12px;
+  }
+}

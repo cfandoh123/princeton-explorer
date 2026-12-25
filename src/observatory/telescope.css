@@ -1,0 +1,452 @@
+dialog:has(#scope) {
+  --pale: #b2c9dc;
+  --rule: 1px solid #b2c9dc30;
+  --accent: #ffba87;
+  width: min(915px, 96vw);
+  max-height: 96dvh;
+  padding: 19px 23px 10px;
+  background: linear-gradient(120deg, #0f1f31fa, #122436fc);
+}
+dialog:has(#scope) header {
+  margin-bottom: 10px;
+  justify-content: flex-start;
+}
+#scope {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(288px, 1fr);
+  gap: 10px 28px;
+  align-items: center;
+}
+#scopeStage,
+#scopeDetails {
+  min-width: 0;
+}
+#scope button {
+  font-size: 13px;
+  min-height: 39px;
+  padding: 7px 10px;
+}
+#scope button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+#scope button:not(.primary)[aria-pressed='true'] {
+  color: var(--accent);
+  background: #ffad6b1c;
+}
+#scope button:focus-visible {
+  outline: 2px solid #a6cfff;
+}
+.scope-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+#scope .scope-controls button:not([aria-pressed='true']) {
+  color: #d3e2ee;
+}
+#scopeStage .scope-controls:first-child button {
+  white-space: nowrap;
+}
+#eyepiece {
+  display: block;
+  width: min(100%, max(268px, 96dvh - 239px));
+  touch-action: pan-y;
+  aspect-ratio: 1;
+  margin: 10px auto;
+  cursor: crosshair;
+}
+#lensControl {
+  width: min(100%, 380px);
+  margin: auto;
+}
+#lensControl button {
+  font-size: 22px;
+  min-width: 44px;
+  line-height: 1;
+}
+#lens {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+}
+#scopeDetails {
+  font-variant-numeric: tabular-nums;
+  padding-bottom: 4px;
+}
+#scopeSearch {
+  position: relative;
+}
+#objectName {
+  width: 100%;
+  min-height: 44px;
+  font-size: 16px;
+  font-weight: 530;
+  color-scheme: dark;
+  background: #0a1726;
+  border: var(--rule);
+  padding: 9px 12px;
+  border-radius: 10px;
+}
+#objectName::placeholder {
+  color: var(--pale);
+}
+#scopeMatches {
+  position: absolute;
+  z-index: 3;
+  inset: 100% 0 auto;
+  padding: 4px;
+  background: #172f46;
+  border: var(--rule);
+  border-radius: 9px;
+  box-shadow: 0 16px 35px #0008;
+  max-height: min(270px, 42dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#scopeMatches button {
+  width: 100%;
+  justify-content: space-between;
+}
+#scopeMatches span {
+  color: var(--pale);
+}
+#favorites {
+  display: flex;
+  gap: 2px;
+  justify-content: space-between;
+  margin: 6px 0 10px;
+}
+#favorites button {
+  padding: 7px;
+  min-width: 0;
+}
+.scope-heading {
+  display: flex;
+  gap: 5px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+#targetName {
+  margin: 0;
+  font-size: 25px;
+  letter-spacing: -0.035em;
+}
+#targetGroup {
+  margin-left: auto;
+  color: var(--pale);
+}
+#coordinates {
+  border-block: var(--rule);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 16px;
+  padding: 16px 0;
+  margin: 0;
+}
+#coordinates dt {
+  font-size: 12px;
+  color: var(--pale);
+}
+#coordinates dd {
+  margin: 2px 0 0;
+  font-size: 16px;
+  font-weight: 730;
+}
+#scopeTime {
+  justify-content: space-between;
+  text-align: center;
+  margin: 14px 0;
+}
+#scopeTime time {
+  font-size: 13px;
+}
+#scopeTime button {
+  min-width: 58px;
+  border: var(--rule);
+}
+#observing {
+  font-size: 13px;
+  line-height: 1.55;
+  margin: 12px 0;
+  min-height: 3.1em;
+  color: #d0deeb;
+}
+.scope-actions {
+  display: flex;
+  gap: 8px;
+}
+#pointSky {
+  flex: 1;
+}
+#showNight {
+  border: var(--rule);
+}
+#coordinates[hidden] {
+  display: none;
+}
+#night {
+  border-block: var(--rule);
+  padding-block: 8px;
+}
+.night-graph {
+  position: relative;
+  margin: 0 4px;
+}
+#altitudePlot svg {
+  width: 100%;
+  height: 92px;
+  display: block;
+  border-radius: 6px;
+}
+.night-hours {
+  position: relative;
+  height: 20px;
+  font-size: 11px;
+  color: var(--pale);
+}
+.night-hours span {
+  position: absolute;
+  top: 3px;
+  white-space: nowrap;
+}
+.night-hours .middle {
+  transform: translateX(-50%);
+}
+.night-hours .end {
+  transform: translateX(-100%);
+}
+#nightMarker {
+  position: absolute;
+  top: 0;
+  bottom: 20px;
+  width: 1px;
+  background: #ffffff9e;
+}
+#nightMarker::before {
+  content: '';
+  position: absolute;
+  top: var(--height);
+  width: 9px;
+  height: 9px;
+  background: white;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow:
+    0 0 0 2px #e46c2d,
+    0 0 9px #301a0c;
+}
+#nightMinute {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+  margin: 0;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+#nightMinute::-webkit-slider-thumb {
+  appearance: none;
+  width: 1px;
+  height: 32px;
+}
+#nightMinute::-moz-range-thumb {
+  width: 1px;
+}
+.night-graph:has(:focus-visible) {
+  outline: 2px solid #a6cfff;
+  outline-offset: 2px;
+}
+#nightEvents {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: 5px;
+  gap: 6px;
+}
+#nightEvents button {
+  display: block;
+  padding: 4px 0;
+  background: #b2c9dc12;
+  color: white;
+  font-size: 14px;
+}
+#nightEvents span {
+  display: block;
+  color: var(--pale);
+  font-size: 11px;
+}
+#nightEvents button:not(:disabled):hover {
+  background: #b2c9dc21;
+}
+#nightEvents #nightBest:not(:disabled) {
+  color: var(--accent);
+  background: #ffad6b1c;
+}
+@media (max-width: 680px), (max-height: 620px) {
+  #night {
+    padding-block: 4px;
+  }
+  #altitudePlot svg {
+    height: 52px;
+  }
+  #nightEvents {
+    margin-top: 1px;
+  }
+  #nightEvents button {
+    font-size: 13px;
+  }
+  #scope .scope-actions button {
+    padding-inline: 6px;
+    gap: 4px;
+  }
+}
+@media (max-width: 360px) {
+  #scope .scope-actions button {
+    font-size: 12px;
+  }
+  #pointSky svg {
+    display: none;
+  }
+}
+#scope footer {
+  grid-column: 1/-1;
+  border-top: var(--rule);
+  padding: 5px 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--pale);
+}
+#returnSky {
+  flex: none;
+  color: white;
+}
+#scopeCaption {
+  text-align: right;
+}
+@media (max-height: 620px) and (min-width: 620px) {
+  dialog:has(#scope) {
+    padding: 10px 16px;
+  }
+  dialog:has(#scope) header {
+    margin: 0;
+  }
+  #scope {
+    gap: 6px 16px;
+    align-items: start;
+  }
+  #scopeStage {
+    position: sticky;
+    top: 0;
+  }
+  #eyepiece {
+    width: min(100%, max(170px, 96dvh - 160px));
+    margin: 1px auto;
+  }
+  #scope {
+    grid-template-columns: minmax(0, 1fr) minmax(288px, 1.15fr);
+  }
+  #coordinates {
+    grid-template-columns: repeat(3, 1fr);
+    padding: 8px 0;
+    gap: 6px;
+  }
+  #coordinates dd {
+    font-size: 13px;
+  }
+  #scopeTime,
+  .scope-heading,
+  #observing,
+  #favorites {
+    margin: 5px 0;
+  }
+}
+@media (max-width: 619px), (max-width: 680px) and (min-height: 621px) {
+  dialog:has(#scope) {
+    width: min(100%, 520px);
+    max-width: 100%;
+    padding: 9px 16px 7px;
+  }
+  #scope {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  dialog:has(#scope) header {
+    margin: 0;
+  }
+  #scopeDetails {
+    display: contents;
+  }
+  #scopeSearch {
+    grid-row: 1;
+  }
+  #favorites {
+    grid-row: 2;
+    margin: -5px 0;
+  }
+  .scope-heading {
+    grid-row: 3;
+    margin: 0;
+  }
+  #scopeStage {
+    display: contents;
+  }
+  #eyepiece {
+    grid-row: 4;
+    margin: 0 auto;
+    width: min(100%, max(210px, 96dvh - 563px));
+  }
+  .scope-controls:first-child {
+    grid-row: 5;
+  }
+  #lensControl {
+    grid-row: 6;
+    margin: -8px 0;
+  }
+  #coordinates {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px 5px;
+    padding: 9px 0;
+  }
+  #coordinates dt {
+    font-size: 11px;
+  }
+  #coordinates dd {
+    font-size: 13px;
+  }
+  #scopeTime,
+  #observing {
+    margin: 0;
+  }
+  #scopeCaption {
+    font-size: 11px;
+  }
+}
+@media (max-width: 740px) {
+  #scopeStage .scope-controls:first-child {
+    gap: 2px;
+  }
+  #scopeStage .scope-controls:first-child button {
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 350px) {
+  dialog:has(#scope) header {
+    gap: 6px;
+  }
+  dialog:has(#scope) h2 {
+    font-size: 18px;
+  }
+  #favorites button {
+    padding: 4px;
+  }
+  #coordinates dd {
+    font-size: 12px;
+  }
+}

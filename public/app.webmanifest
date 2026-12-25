@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "Princeton Explorer",
+  "short_name": "Princeton Explorer",
+  "description": "Walk, bike and fly through a 3D model of the Princeton University campus.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#122231",
+  "theme_color": "#162738",
+  "icons": [
+    { "src": "./campus-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./campus-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "./campus-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

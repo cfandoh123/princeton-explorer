@@ -1,0 +1,120 @@
+name: Check simulator
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '*.md']
+  pull_request:
+    paths-ignore: ['docs/**', '*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: simulator-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: node scripts/verify-solo.mjs
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run e2e -- tests/smoke.spec.js --trace retain-on-failure
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-failure
+          path: test-results/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: simulator
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Build the optional Cloudflare client
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.CAMPUS_ROOMS == 'enabled'
+        run: npm run build -- --outDir dist-hosted
+        env:
+          VITE_SITE_ROOMS: enabled
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.CAMPUS_ROOMS == 'enabled'
+        with:
+          name: simulator-hosted
+          path: dist-hosted/
+          if-no-files-found: error
+          retention-days: 7
+
+  cloudflare:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Only this job packages the same-origin Pages Function. No gateway on GitHub Pages.
+      - uses: actions/checkout@v5
+        if: vars.CAMPUS_ROOMS == 'enabled'
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /functions/
+            /rooms/entry.js
+            /src/together/
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ vars.CAMPUS_ROOMS == 'enabled' && 'simulator-hosted' || 'simulator' }}
+          path: dist
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Publish the tested build
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [[ -z "$CLOUDFLARE_ACCOUNT_ID" || -z "$CLOUDFLARE_API_TOKEN" ]]; then
+            echo "::error::Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in Actions secrets and rerun this workflow."
+            exit 1
+          fi
+          npx --yes wrangler@4.176.0 pages deploy dist --project-name=princeton-explorer --branch=main --commit-hash="$GITHUB_SHA"
+
+  github-pages:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: simulator
+          path: dist
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      # Pages can briefly report no artifacts immediately after a successful upload.
+      - name: Allow time for Pages artifact indexing
+        run: sleep 30
+      - uses: actions/deploy-pages@v4
+        id: publish

@@ -1,0 +1,17 @@
+{
+  "name": "princeton-explorer-local-rooms",
+  "main": "worker.js",
+  "compatibility_date": "2026-07-01",
+  "workers_dev": false,
+  "rules": [{ "type": "Data", "globs": ["**/*.bin"], "fallthrough": true }],
+  "preview_urls": false,
+  "send_metrics": false,
+  "assets": {
+    "directory": "../.cache/rooms/site",
+    "run_worker_first": ["/_room/*"],
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "CampusRoom" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CampusRoom"] }],
+}

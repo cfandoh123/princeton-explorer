@@ -1,0 +1,14 @@
+{
+  "name": "princeton-explorer-rooms-practice",
+  "main": "cloud.js",
+  "compatibility_date": "2026-07-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "send_metrics": false,
+  "observability": { "enabled": false },
+  "rules": [{ "type": "Data", "globs": ["**/*.bin"], "fallthrough": true }],
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "CampusRoom" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CampusRoom"] }]
+}

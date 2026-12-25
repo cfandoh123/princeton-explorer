@@ -1,0 +1,68 @@
+import { expect, test } from '@playwright/test'
+
+// One pass through what Princeton Explorer does today: load the campus,
+// travel in each mode, open the map and the sky, and raise no errors.
+test('the campus loads, moves and opens its panels without errors', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text())
+  })
+  await page.goto('./')
+  await expect(page.locator('#loading')).toHaveCount(0, { timeout: 240000 })
+  await expect(page).toHaveTitle('Princeton Explorer')
+  const state = () => page.evaluate(() => ({ ...window.explorer.p, mode: window.explorer.mode }))
+  const census = await page.evaluate(() => window.explorer.census)
+  expect(census.buildings).toBeGreaterThan(1500)
+  expect(census.trees).toBeGreaterThan(5000)
+  expect((await state()).mode).toBe(1)
+  await expect(page.locator('#labels button:not([hidden])').first()).toBeVisible()
+
+  // A shared view opens where it says, on foot.
+  await page.evaluate(() => { location.hash = 'view=-282,-240,0,0.1,0,0' })
+  await expect.poll(async () => (await state()).mode).toBe(0)
+  const before = await state()
+  await page.keyboard.down('KeyW')
+  await page.waitForTimeout(1500)
+  await page.keyboard.up('KeyW')
+  const after = await state()
+  // Facing north, forward is toward negative z.
+  expect(before.z - after.z).toBeGreaterThan(2)
+  await expect(page.locator('#card h3')).toBeVisible()
+
+  await page.keyboard.press('Digit3')
+  expect((await state()).mode).toBe(2)
+  await page.keyboard.down('KeyW')
+  await page.waitForTimeout(1500)
+  await page.keyboard.up('KeyW')
+  const ridden = await state()
+  expect(Math.hypot(ridden.x - after.x, ridden.z - after.z)).toBeGreaterThan(3)
+
+  await page.keyboard.press('Digit2')
+  await page.keyboard.press('KeyM')
+  await expect(page.locator('dialog h2')).toHaveText('Campus map')
+  // Typing goes to the open dialog's search field without a click.
+  await page.keyboard.type('Nassau Hall')
+  await expect(page.locator('#find input')).toHaveValue('Nassau Hall')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('dialog')).not.toHaveAttribute('open', '')
+  const visit = await state()
+  expect(visit.mode).toBe(1)
+  expect(Math.abs(visit.x + 282)).toBeLessThan(40)
+
+  await page.locator('#time').click()
+  await expect(page.locator('dialog h2')).toHaveText('Princeton sky')
+  await expect(page.locator('.sky-clock span')).toContainText('Eastern time')
+  await page.locator('.sky-presets button').nth(2).click()
+  await expect(page.locator('#time')).toContainText('PM')
+  await page.keyboard.press('KeyH')
+  await expect(page.locator('dialog h2')).toHaveText('Controls')
+  await expect(page.locator('dialog .affiliation')).toContainText('not affiliated with Princeton University')
+  await page.locator('#close').click()
+
+  await page.evaluate(() => { location.hash = 'telescope' })
+  await expect(page.locator('dialog h2')).toHaveText('Princeton telescope')
+  await expect(page.locator('#eyepiece')).toBeVisible()
+  await expect(page.locator('#eyepiece')).toHaveAttribute('data-state', 'ready', { timeout: 60000 })
+  expect(errors).toEqual([])
+})

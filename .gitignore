@@ -1,0 +1,12 @@
+node_modules
+dist
+dist-hosted
+.cache
+.wrangler
+test-results
+playwright-report
+__pycache__
+.env
+.env.*
+.dev.vars
+.dev.vars.*

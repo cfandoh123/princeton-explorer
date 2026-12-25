@@ -1,0 +1,70 @@
+#local-stats {
+  font-size: 14px;
+}
+#local-stats dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 7px;
+  font-size: 13px;
+  margin: 15px 0;
+}
+#local-stats dt {
+  color: #d0dbe6;
+}
+#local-stats dd {
+  font-weight: 740;
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+  text-align: right;
+}
+#local-stats p {
+  font-size: 12px;
+  color: #cdd8e0;
+}
+#local-stats div {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#local-stats button {
+  background: #ffffff12;
+  min-height: 40px;
+  font-size: 13px;
+}
+#local-stats button:hover {
+  background: #ffffff24;
+}
+#local-stats [hidden] {
+  display: none;
+}
+#local-stats h3 {
+  border-top: var(--line);
+  padding-top: 12px;
+}
+#local-stats textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 105px;
+}
+#local-stats #restore-campus {
+  color: #ffbf86;
+  width: 100%;
+  margin-bottom: 8px;
+}
+#local-stats #back-settings {
+  padding-left: 0;
+  background: transparent;
+}
+@media (max-width: 450px) {
+  dialog:has(#local-stats) {
+    padding: 15px;
+  }
+  #local-stats dl {
+    font-size: 12px;
+    gap: 5px;
+  }
+  #local-stats button {
+    padding: 7px 9px;
+    font-size: 12px;
+  }
+}

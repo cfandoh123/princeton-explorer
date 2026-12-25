@@ -1,0 +1,101 @@
+# Princeton Explorer
+
+Walk, bike and fly through a 3D model of the Princeton University campus in your browser. You play a tiger. The model runs from Nassau Street down to Lake Carnegie and from the Graduate College to the stadium: 1,572 buildings on surveyed ground, 61 rooms to go inside, students to talk to, a 20-stop tour and five games.
+
+Princeton Explorer is an independent project and is not affiliated with Princeton University.
+
+## Getting around
+
+The campus opens in flight. Switch between **Walk**, **Fly** and **Bike** with the on-screen buttons or the keys **1**, **2** and **3**. Drag to look around, or click the view to capture the mouse and press **Esc** to release it.
+
+| Action | Key |
+| --- | --- |
+| Move | W A S D |
+| Look around | Arrow keys |
+| Go faster | Shift |
+| Fly up / down | Space / C |
+| Bike: pedal, steer, brake | W S, A D, Space |
+| Follow or first-person view on the ground | V |
+| Campus map | M |
+| Building labels on or off | L |
+| Next tour stop (Shift + N goes back) | N |
+| Go inside, or use what is nearby | E |
+| List of interiors | I |
+| Games | G |
+| Talk to a student nearby | T |
+| Photo view, which hides the controls | P |
+| Help | H |
+| Menu, or leave a room | Esc |
+
+On a phone or tablet, drag the joystick to move and push it past its top edge to sprint. Swipe the scene to look around. The two arrow buttons climb and descend in flight. Prompts such as **Go inside** and **Talk** appear as buttons to tap.
+
+## Finding places
+
+- **Map.** Press **M** or tap the small map. Drag to pan, scroll or use **+** and **−** to zoom, and click any spot to fly there. Type a name in **Find a building** to go straight to it.
+- **Tour.** The map lists a campus tour of 20 stops, from Nassau Hall to the Graduate College. Choose a stop, or press **N** to move to the next one. Each stop shows a short note.
+- **Labels and cards.** Building names float over the campus in flight; click one to go there. On the ground, a card names the nearest building and offers **Go inside** where it has rooms.
+
+## Going inside
+
+61 rooms in 53 buildings can be entered: lecture halls, reading rooms, dining halls, theatres, labs, the Chapel, the rink, the pool, the boathouse and a telescope dome.
+
+- Walk up to a door and press **E**. A building with several rooms asks which one.
+- Or press **I** for the full list, which you can search, or use **Go inside** on a building's card.
+- Inside, walk around and press **E** to sit down or use what is in front of you. Press **Esc** or **Exit to campus** to leave.
+
+## Students
+
+144 students walk the campus. Walk up to one and press **T** to talk, then pick a topic. Their names are invented and no real person appears.
+
+## Games
+
+Press **G** for the list.
+
+| Game | Where | Goal |
+| --- | --- | --- |
+| Free throws | Jadwin Gymnasium | Five shots from the line |
+| Crew sprint | Lake Carnegie | Pull on the catch for 200 metres |
+| Bonfire | Cannon Green | Stack ten tiers and light it |
+| Field goal | Princeton Stadium | Three kicks, each from further out |
+| Tiger trail | Across the campus | Eight clues, eight buildings |
+
+The first four are played with the Space bar or a tap. The Tiger trail sends you to each building on foot or by bike; flying over one does not count.
+
+The bonfire and the field goal are also offered when you walk onto Cannon Green or into the stadium. The free throws and the sprint can be started inside Jadwin Gymnasium and the boathouse.
+
+## Sky, time and weather
+
+The clock button opens **Sky & time**. Follow live Princeton time, jump to afternoon, sunset or night, or set any date from 1900 to 2100 and speed time up. **Weather & sound** changes the clouds, rain and wind. For stargazing, choose **Night**, turn on **Dark sky** and the star, planet and constellation names, and open the **Telescope**.
+
+## Menu
+
+Press **Esc** or the gear button to return to the campus view, change the graphics quality, switch the ground view, install the site as an app, or open photo view. The music button beside it turns the soundtrack on and off.
+
+## Links
+
+A link can open on a place. Add one of these to the address:
+
+- `#view=x,z,yaw,pitch,height,mode` opens at a point on the campus, in metres east and south of the centre. Mode is 0 to walk, 1 to fly, 2 to bike.
+- `#room=key` opens inside a room, for example `#room=chapel`.
+- `#stargazing`, `#telescope` and `#rain` open on the night sky, the telescope and a shower.
+
+## Run it yourself
+
+Use Node 24.
+
+```
+npm install
+npm run dev
+```
+
+`npm test` runs the unit tests, `npm run build` makes the production build and `npm run preview` serves it.
+
+## How accurate it is
+
+Building outlines, paths and trees come from OpenStreetMap. Ground levels and most building heights are measured from a 2015 air survey, so buildings finished since then use estimated heights. Room sizes and furniture are estimates, and no interior is a survey of the real room.
+
+## Data and credits
+
+- Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+- Elevation from the 2015 DVRPC LiDAR survey, New Jersey Office of GIS. The land around the campus uses AWS Terrain Tiles.
+- The star catalogue and the Manrope typeface are used under the licences in `public/`.
