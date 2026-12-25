@@ -6,7 +6,7 @@ import { terrainGrid, terrainRows, surveyNormals } from './terrainGrid'
 import { assemble } from './loadSlices'
 import { mappedStairs, stepIndex, walkingSurface } from './stairs'
 import { district, clipped, tileBatches, tileMesh } from './distance'
-import { glazing, isWindow, reflects } from './glazing'
+import { glazing, isIvy, isWindow, reflects } from './glazing'
 import { terrainSampler, groundMesh, regional, horizonGeometry } from './relief'
 import { tree, bark, treeBatches } from './grove'
 import { haze, soil } from './detail'
@@ -16,6 +16,7 @@ import { arch, crownOf, turret } from './gothic'
 import { fountains, sculpture, special } from './landmarks'
 import { canopySpacing, plantingMask } from './planting'
 import { campusLamps, lampPost } from './lamps'
+import { ivied, ivy } from './ivy'
 import { plantingField } from './surfaceBake'
 import { isStreet } from './streets'
 import { bounds, buildingIndex, inside, nearLine } from './geo'
@@ -188,8 +189,10 @@ export class Batch {
     }
     for (const p of [a, b, c, a, c, d])
       this.vertex(...p, t, p === a || p === b ? m : 1)
+    // Ivy is left off the distant version of its building.
+    if (isIvy(pane)) this.trim.push(this.count - 6, this.count)
     // Arch fans and triangular lights must not get a border on each facet.
-    if (isWindow(pane) && pane !== 6 && a[1]===b[1] && c[1]===d[1] &&
+    if ((isWindow(pane) || isIvy(pane)) && pane !== 6 && a[1]===b[1] && c[1]===d[1] &&
         d[1]-a[1]>.42 && Math.hypot(b[0]-a[0],b[2]-a[2])>.34 &&
         a[0]===d[0] && a[2]===d[2] && b[0]===c[0] && b[2]===c[2]) {
       this.panes.set([pane+32,pane+96,pane+224,pane+32,pane+224,pane+160], this.count-6)
@@ -303,6 +306,7 @@ function block(b, o, f, lift, slopes, gables) {
         opening: lift ? undefined : opening(o, x, z, a, c, len),
       }
       facade(o, f, w, d)
+      if (!k && ivied[o.id]) ivy(o, w, d, a)
       if (o.shell) return
       if (!f.pitched) parapet(f, w, d)
       else if (end) gableWall(f, w, d, rise)
@@ -573,6 +577,7 @@ async function landscape(scene, data, ground, g, steps, compact, pause, prepare,
         leaves.instanceColor = inst.instanceColor
         leaves.receiveShadow = true
         leaves.castShadow = true
+        if (canopy.shadow) leaves.customDepthMaterial = canopy.shadow
         scene.add(clipped(leaves, 760, 330))
       }
     }

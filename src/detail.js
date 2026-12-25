@@ -5,6 +5,7 @@ import { receiveBikeShadow } from './bikeShadow'
 import { air } from './weather'
 import { frame } from './place'
 import { depthOf, laidPars, laidUniforms, onLayer, tileOf } from './masonry'
+import { lawnSeason, season, seasonPars } from './season'
 
 // Blend distant blocks into the atmosphere without hiding the skyline.
 export function haze(shader) {
@@ -34,9 +35,10 @@ export function soil(map, planting, poolsMap, nightLight) {
     s.uniforms.planting = { value: planting }
     s.uniforms.grain = { value: grain() }
     laidUniforms(s)
+    s.uniforms.yearDay = season.day
     s.vertexShader = 'varying vec3 terrainPoint;\n' + s.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\nterrainPoint=position;')
-    s.fragmentShader = poolShader + laidPars +
+    s.fragmentShader = poolShader + laidPars + seasonPars +
       'uniform bool wetPass; uniform sampler2D rainField; uniform vec3 tile,skylight,sunward; uniform float damp,airTime,rainfall;\n' +
       'varying vec3 terrainPoint; uniform sampler2D planting, grain; uniform float night;\n' +
       s.fragmentShader.replace(
@@ -75,7 +77,7 @@ export function soil(map, planting, poolsMap, nightLight) {
    vec3 grassColor=vec3(.78,.795,.715)*blades;
    grassColor+=vec3(.24,.075,-.09)*weather;
    base*=mix(vec3(1.),grassColor,lawnMask);
-   // Still water takes its colour from the sky above it.
+${lawnSeason}   // Still water takes its colour from the sky above it.
    base=mix(base,base*(.55+.25*patches.a)+skylight*.16,water);
    // Wet paving is darker underfoot, with a broken sky reflection at
    // grazing angles. No sheen over lawns.

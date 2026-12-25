@@ -13,6 +13,7 @@ import { ranges } from './distance'
 import { campusShaders, photographicLight, viewShaders } from './light'
 import { sunShadows } from './shadows'
 import { surfaces } from './masonry'
+import { season, setSeason } from './season'
 import { waterEdges } from './water'
 import { fieldOfView } from './lens'
 import { soundtrack } from './music'
@@ -902,6 +903,7 @@ function frame(now) {
     walkerPause += delta * 1000
     const sunlight = solar(ms)
     nightLight.value = 1 - T.MathUtils.smoothstep(sunlight.elevation, -5, 5)
+    setSeason(ms)
     tellTime(sunlight)
     updateLabels(now, cam, mode, false, p, null)
     if (ambient.active) ambient.tick(now, cam, p, mode, 0)
@@ -1012,6 +1014,7 @@ function frame(now) {
   const starry = updateSky(ms, cam, photo)
   const sunlight = solar(ms)
   nightLight.value = 1 - T.MathUtils.smoothstep(sunlight.elevation, -5, 5)
+  setSeason(ms)
   tellTime(sunlight)
   // The horizontal camera right axis stays defined even looking vertically.
   cam.updateMatrixWorld()
@@ -1165,7 +1168,7 @@ if (!dialog.open && new URLSearchParams(location.search).get('photo') === '1') p
 frame(last)
 startup = performance.now()
 // A page test or a console can read where the visitor is and what was built.
-window.explorer = { p, census: ground.census, get mode() { return mode }, rooms, games: play, get social() { return social }, shadows, surfaces }
+window.explorer = { p, census: ground.census, get mode() { return mode }, rooms, games: play, get social() { return social }, shadows, surfaces, season }
 $('#loading').remove()
 if (import.meta.env.PROD && !localRooms) saveCampus()
 if (roomReady) roomReady.then(async (available) => {

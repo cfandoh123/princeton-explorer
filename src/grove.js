@@ -2,6 +2,7 @@ import * as T from 'three'
 import { needles, redwoodLimb } from './redwood'
 import { haze } from './detail'
 import { air } from './weather'
+import { seasonal } from './season'
 
 const { sin, cos, PI } = Math
 function sheet(size) {
@@ -12,8 +13,22 @@ function sheet(size) {
 
 // A spray is built from a branching skeleton, with groups of sun and shade
 // leaves on the terminal twigs. Its silhouette also cuts out the shadow.
-export function spray(kind, random, olive) {
+// `bare` takes the same spray as two measures for the leafless months: red
+// where a leaf lies, green where a twig runs, a little stouter than in leaf
+// and ending in fine shoots.
+export function spray(kind, random, olive, bare) {
   const c = sheet(512)
+  // The shoots take their own numbers, so the leaves fall where they did.
+  let shoot = 11 + kind
+  const fine = () => (shoot = (shoot * 16807) % 2147483647) / 2147483647
+  if (bare) {
+    bare.fillStyle = '#000'
+    bare.fillRect(0, 0, 512, 512)
+    bare.globalCompositeOperation = 'lighter'
+    bare.lineCap = 'round'
+    bare.strokeStyle = '#00ff00'
+    bare.fillStyle = '#ff0000'
+  }
   const pigment = olive ?
     ['#343c2e','#49553e','#64705a','#828d6b','#96a17b','#aeb693','#c9cbb2'] : [
     [
@@ -64,6 +79,22 @@ export function spray(kind, random, olive) {
     c.moveTo(x, y)
     c.lineTo(X, Y)
     c.stroke()
+    if (bare) {
+      bare.lineWidth = 1.3 + depth * depth * 0.3
+      bare.beginPath()
+      bare.moveTo(x, y)
+      bare.lineTo(X, Y)
+      bare.stroke()
+      if (!depth)
+        for (let i = 0; i < 4; i++) {
+          const a = t + (fine() - 0.5) * 2.3, reach = 11 + fine() * 24
+          bare.lineWidth = 1
+          bare.beginPath()
+          bare.moveTo(X, Y)
+          bare.lineTo(X + reach * sin(a), Y - reach * cos(a))
+          bare.stroke()
+        }
+    }
     if (depth) {
       for (let side of [-1, 0, 1])
         twig(
@@ -89,17 +120,13 @@ export function spray(kind, random, olive) {
           ),
         )
         c.fillStyle = pigment[tone]
-        c.beginPath()
-        c.ellipse(
-          u,
-          v,
-          (olive ? 3.2 : 2.8) + random() * 5.5,
-          olive ? 1.06 + random() * 1.46 : 1.6 + random() * 2.4,
-          t + a * 0.53,
-          0,
-          6.29,
-        )
-        c.fill()
+        const long = (olive ? 3.2 : 2.8) + random() * 5.5,
+          short = olive ? 1.06 + random() * 1.46 : 1.6 + random() * 2.4
+        for (const g of bare ? [c, bare] : [c]) {
+          g.beginPath()
+          g.ellipse(u, v, long, short, t + a * 0.53, 0, 6.29)
+          g.fill()
+        }
       }
     }
   }
@@ -140,17 +167,33 @@ function frond(random) {
 }
 function crown(kind, rand, fan, forked) {
   const mature = forked === 'olive'
-  const map = new T.CanvasTexture(kind === 1 ? frond(rand) : forked==='redwood'?needles(sheet(512),rand):spray(kind, rand, mature))
+  // The broadleaved trees of the campus follow the seasons. Conifers do not.
+  const seasons = kind !== 1 && forked === false
+  const twigs = seasons ? sheet(512) : null
+  const map = new T.CanvasTexture(kind === 1 ? frond(rand) : forked==='redwood'?needles(sheet(512),rand):spray(kind, rand, mature, twigs))
   map.colorSpace = T.SRGBColorSpace
   map.anisotropy = 2
+  // Measures, not colours: leave them as they were drawn.
+  const bare = seasons ? new T.CanvasTexture(twigs.canvas) : null
+  if (bare) bare.anisotropy = 2
   const material = new T.MeshLambertMaterial({
     map,
     alphaTest: forked==='redwood' ? .416 : .35,
     side: T.DoubleSide,
     vertexColors: true,
   })
+  // The two kinds of crown are compiled apart.
+  material.customProgramCacheKey = () => (seasons ? 'crown in season' : 'crown')
+  // The shadow of a crown thins and fills with the crown itself.
+  let shadow
+  if (seasons) {
+    shadow = new T.MeshDepthMaterial()
+    shadow.onBeforeCompile = (s) => seasonal(s, bare)
+    shadow.customProgramCacheKey = () => 'shadow of a crown in season'
+  }
   material.onBeforeCompile = (s) => {
     haze(s)
+    if (seasons) seasonal(s, bare)
     s.uniforms.airTime = air.airTime
     s.uniforms.wind = air.wind
     s.vertexShader = 'uniform float airTime; uniform vec2 wind;\n' + s.vertexShader.replace(
@@ -184,7 +227,7 @@ function crown(kind, rand, fan, forked) {
      #include <opaque_fragment>`,
       )
   }
-  return { geometry: leafGeometry(kind, rand, fan, forked), material }
+  return { geometry: leafGeometry(kind, rand, fan, forked), material, shadow }
 }
 
 export function leafGeometry(kind, rand, fan = false, forked = false) {

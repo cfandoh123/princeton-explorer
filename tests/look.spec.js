@@ -148,3 +148,30 @@ test('the wide picture widens in flight and is not drawn after dark', async ({ p
   expect(night['2048x2048'] ?? 0).toBeLessThanOrEqual(2)
   expect(errors).toEqual([])
 })
+
+test('trees and lawns follow the calendar', async ({ page }) => {
+  const errors = await open(page, 'high')
+  const day = () => page.evaluate(() => window.explorer.season.day.value)
+  const set = (when) =>
+    page.evaluate((value) => {
+      document.querySelector('#time').click()
+      document.querySelector('#skyInstant').value = value
+      document.querySelector('#skyDate').requestSubmit()
+    }, when)
+  // The fifteenth of June is the 166th day of the year.
+  await expect.poll(async () => Math.floor(await day()), { timeout: 30000 }).toBe(166)
+  // Bare twigs in January, blossom in April, colour in October, fallen
+  // leaves in November: each is drawn for a while, by day and after dark.
+  for (const [when, number] of [['2026-01-20T14:00', 20], ['2026-04-16T10:00', 106], ['2026-10-28T15:00', 301], ['2026-11-12T22:30', 316]]) {
+    await set(when)
+    await expect.poll(async () => Math.floor(await day()), { timeout: 30000 }).toBe(number)
+    await page.waitForTimeout(1200)
+  }
+  // The lighter levels draw the same seasons.
+  await choose(page, 'low')
+  await expect(page.locator('#world')).toHaveAttribute('data-quality', 'low')
+  await set('2026-02-10T12:00')
+  await expect.poll(async () => Math.floor(await day()), { timeout: 30000 }).toBe(41)
+  await page.waitForTimeout(1200)
+  expect(errors).toEqual([])
+})

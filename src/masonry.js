@@ -1,19 +1,27 @@
 import * as T from 'three'
 import { laid, layerCount, masonryPixels } from './masonryPixels.js'
+import { growth, ivyPixels } from './ivyPixels.js'
+
+// The stone, brick, slate and paving, and after them the ivy.
+const layers = { ...laid, ...growth }
 
 // Set `size` before the first wall is drawn. Phones take the smaller
 // pictures, and the lighter graphics levels leave out the relief. `made` is
 // the size of the pictures once they exist.
 export const surfaces = { size: 1024, made: 0, relief: { value: 1 } }
 
-// One picture per kind of laid stone, brick, slate and paving, stacked.
+// One picture per kind of laid stone, brick, slate and paving, and one of
+// ivy, stacked.
 // The graphics card keeps them sharp along a wall or a walk seen at a low
 // angle, where a pattern worked out for each dot has to fade to a flat colour.
 let cache
 export function masonry() {
   if (cache) return cache
   const size = (surfaces.made = surfaces.size)
-  cache = new T.DataArrayTexture(masonryPixels(size), size, size, layerCount)
+  const grown = Object.keys(growth).length, pixels = masonryPixels(size, grown)
+  const from = growth.ivy.layer * size * size * 4
+  ivyPixels(size, pixels.subarray(from, from + size * size * 4))
+  cache = new T.DataArrayTexture(pixels, size, size, layerCount + grown)
   cache.format = T.RGBAFormat
   cache.type = T.UnsignedByteType
   cache.wrapS = cache.wrapT = T.RepeatWrapping
@@ -28,9 +36,9 @@ export function masonry() {
 // Where on a layer a point in metres falls, as shader text, and the size in
 // metres of one repeat of that layer.
 export const onLayer = (name, at) =>
-  `vec3(${at}/vec2(${laid[name].width},${laid[name].height}),${laid[name].layer}.)`
-export const tileOf = (name) => `vec2(${laid[name].width},${laid[name].height})`
-export const depthOf = (name) => laid[name].depth.toFixed(4)
+  `vec3(${at}/vec2(${layers[name].width},${layers[name].height}),${layers[name].layer}.)`
+export const tileOf = (name) => `vec2(${layers[name].width},${layers[name].height})`
+export const depthOf = (name) => layers[name].depth.toFixed(4)
 
 export const laidPars = `
 uniform highp sampler2DArray masonry;

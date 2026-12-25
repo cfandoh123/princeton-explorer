@@ -222,7 +222,10 @@ export const glassTones = ['#384447', '#374955', '#27343b', '#304047', '#415c6b'
 // Windows with glazing bars, which the shader draws over the glass. Old
 // leaded lights in small quarries on the Gothic halls, and painted sashes
 // of six or twelve panes on Georgian halls, houses and shops.
-const leaded = 23, sashed = 24
+const leaded = 23, sashed = 24, ivy = 25
+// Ivy on a wall. Its leaves are drawn by the shader from a picture of their own.
+export const ivyTones = stock(ivy, '#4d6e3c', '#47673b', '#557641')
+export const isIvy = (value) => (value & 31) === ivy
 export const leadedTones = stock(leaded, '#2f3b3b', '#33413f', '#2a3537', '#36423e', '#2c393d')
 export const sashTones = stock(sashed, '#384548', '#374a56', '#27353c', '#304148', '#415d6c')
 export function isWindow(value) {
@@ -257,7 +260,7 @@ export function glazing(shader) {
       `#include <begin_vertex>
        pane=mod(glazing,32.);
        // Leaded and sashed windows are ordinary glass under their bars.
-       leading=max(0.,pane-22.);
+       leading=pane>22.5&&pane<24.5 ? pane-22. : 0.;
        if(leading>.5)pane=1.;
        sash=mod(floor(glazing/vec3(64.,128.,32.)),2.);
        pointOnWall=position;`,
@@ -307,7 +310,11 @@ export function glazing(shader) {
  vec3 lay=vec3(st,-1.);
  vec2 run=st,tile=vec2(1.);
  float deep=0.;
- if(pane>21.5){
+ if(pane>24.5){
+   lay=${onLayer('ivy', 'st')};
+   tile=${tileOf('ivy')};
+   deep=${depthOf('ivy')};
+ }else if(pane>21.5){
    lay=${onLayer('ashlar', 'st')};
    tile=${tileOf('ashlar')};
    deep=${depthOf('ashlar')};
@@ -342,7 +349,26 @@ export function glazing(shader) {
  vec4 weather=texture2D(grain,st*.109);
  vec4 tiny=texture2D(grain,st*.758);
  float fresnel=1.-clamp(abs(dot(eyeRay,worldN)),0.,1.);
- if(pane>21.5){
+ if(pane>24.5){
+   // Ivy. A plant is one sheet that knows its own width and height, as a
+   // window does. It is widest at its foot and narrows as it climbs, its
+   // outline wanders, and at the very edge it ends leaf by leaf.
+   vec2 span=vec2(fwidth(wall.x),fwidth(wall.y))/max(fwidth(sash.xy),vec2(1e-6));
+   float across=2.*sash.x-1.;
+   float thin=texture2D(grain,wall*.29).a;
+   // Shoots climb ahead of the rest in some places and lag in others.
+   float shoots=texture2D(grain,vec2(wall.x*.37,wall.y*.045)).a;
+   float crown=min(1.,pow(max(0.,1.-across*across),.45)*(.42+.82*shoots));
+   // How far inside the plant this spot lies, in metres.
+   float edge=min((crown-sash.y)*span.y,(1.-abs(across))*.5*span.x)-.5*thin;
+   // Where the leaves are thin the wall shows between them.
+   float gap=step(.9,block.b)*step(block.a,.02);
+   if(edge<0.||(edge<.09&&block.a<.5)||(gap>.5&&thin>.55))discard;
+   outgoingLight*=(1.+.5*tone)*(1.+warm*vec3(.3,.07,-.14));
+   outgoingLight*=1.-.6*block.b;
+   // Waxy leaves catch a little of the sky.
+   outgoingLight+=vec3(.02,.026,.03)*pow(fresnel,2.)*(1.-lamps)*(1.-block.b);
+ }else if(pane>21.5){
    // Dressed stone in even courses, each block a little lighter or darker
    // than the next, with fine joints.
    outgoingLight*=1.+detail*(.3*(tiny.r-.5)+.2*(tiny.a-.5))+.2*(weather.a-.5);

@@ -250,8 +250,9 @@ function paint(out, size, name, rows, flecks, bumps) {
 }
 
 // All the layers, one after another, `size` pixels square each.
-export function masonryPixels(size = 1024) {
-  const data = new Uint8Array(size * size * 4 * layerCount)
+// `spare` leaves room after the last layer for that many more pictures.
+export function masonryPixels(size = 1024, spare = 0) {
+  const data = new Uint8Array(size * size * 4 * (layerCount + spare))
   // Tone may change from one pixel to the next. Height may not: seen from
   // an arm's length each pixel would show as a facet of its own.
   const flecks = fine(seeded(48271), [[2, 0.5], [8, 0.3], [32, 0.2]])
