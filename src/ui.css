@@ -531,6 +531,9 @@ output {
 #labels {
   inset: 0;
   display: block !important;
+  /* Building names sit under every control, so a name that drifts over a
+     button never takes the click meant for it. */
+  z-index: -1;
 }
 #labels button {
   position: absolute;

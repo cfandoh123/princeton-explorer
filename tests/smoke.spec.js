@@ -28,6 +28,22 @@ test('the campus loads, moves and opens its panels without errors', async ({ pag
   expect(census.trees).toBeGreaterThan(5000)
   expect((await state()).mode).toBe(1)
   await expect(page.locator('#labels button:not([hidden])').first()).toBeVisible()
+  // A building's name can drift over a control as the view turns. The
+  // control must still get the click: stand a name on the menu button and
+  // on the small map, and ask what a click there would reach.
+  const reached = await page.evaluate(() =>
+    ['#settings', '#mini'].map((control) => {
+      const box = document.querySelector(control).getBoundingClientRect()
+      const name = document.createElement('button')
+      name.textContent = 'A name in the way'
+      Object.assign(name.style, { left: box.left - 20 + 'px', top: box.top - 5 + 'px', width: box.width + 40 + 'px', height: box.height + 10 + 'px' })
+      document.querySelector('#labels').append(name)
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+      name.remove()
+      return !!hit?.closest(control)
+    }),
+  )
+  expect(reached).toEqual([true, true])
 
   // A shared view opens where it says, on foot.
   await page.evaluate(() => { location.hash = 'view=-282,-240,0,0.1,0,0' })
