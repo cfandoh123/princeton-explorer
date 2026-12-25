@@ -83,6 +83,8 @@ A room is kept for 30 days after its last visit. Its owner can reopen or delete 
 
 Press **Esc** or the gear button to return to the campus view, change the graphics quality, switch the ground view, install the site as an app, or open photo view. The music button beside it turns the soundtrack on and off.
 
+Graphics quality is chosen for your device. Balanced, High and Maximum draw shadows across the whole campus and a soft glow around bright windows and lamps; Low and Performance leave these out so phones stay smooth.
+
 If a building, a room or a label looks wrong, choose **Report a fix** at the bottom of the menu. It opens a new issue on GitHub with the place and a link to your view already filled in. Nothing is sent until you submit it there.
 
 ## Links

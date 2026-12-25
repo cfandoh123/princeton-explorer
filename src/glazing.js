@@ -249,16 +249,19 @@ export function glazing(shader) {
         // Batch vertices are in world space. Roof triangles may wind either
         // way, but a shadow lookup must move toward the sun-facing surface.
         // Match the bias to the projected filter footprint as the sun lowers
-        // and the orthographic shadow map widens in flight.
+        // and the orthographic shadow map widens in flight. The wide shadow
+        // picture has coarser dots and needs a taller lift.
         if(abs(normal.y)>.56){
-          mat3 light=mat3(directionalShadowMatrix[0]);
-          float scale=length(vec3(light[0].x,light[1].x,light[2].x));
-          vec3 projected=light*normal;
-          float slope=length(projected.xy)/scale;
-          float texel=1./(scale*directionalLightShadows[0].shadowMapSize.x);
-          float lift=min(.48,1.9*slope*texel);
-          vDirectionalShadowCoord[0].xyz+=projected*(
-            lift*sign(normal.y)-directionalLightShadows[0].shadowNormalBias);
+          for(int k=0;k<NUM_DIR_LIGHT_SHADOWS;k++){
+            mat3 light=mat3(directionalShadowMatrix[k]);
+            float scale=length(vec3(light[0].x,light[1].x,light[2].x));
+            vec3 projected=light*normal;
+            float slope=length(projected.xy)/scale;
+            float texel=1./(scale*directionalLightShadows[k].shadowMapSize.x);
+            float lift=min(max(.48,1.5*texel),1.9*slope*texel);
+            vDirectionalShadowCoord[k].xyz+=projected*(
+              lift*sign(normal.y)-directionalLightShadows[k].shadowNormalBias);
+          }
         }
       #endif`,
     )

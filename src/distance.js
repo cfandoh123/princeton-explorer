@@ -109,10 +109,13 @@ export function district(mesh, farMaterial) {
     mesh.geometry = near ? g : far
     mesh.material = near ? nearMat : farMaterial
     mesh.visible = mesh.userData.districtInRange = dist < (low ? 435 : maximum ? 1020 : 735)
-    mesh.castShadow = dist < (low ? 85 : 330)
+    mesh.userData.away = dist
+    mesh.castShadow = dist < castRange(low)
   }
   return mesh
 }
+// Buildings this near the visitor cast into the sharp shadow picture.
+const castRange = (low) => (low ? 85 : 330)
 export function clipped(mesh, max, lowMax = max * 0.72) {
   // Batched instances and world-space detail meshes have separate bounds.
   const source = mesh.isInstancedMesh ? mesh : mesh.geometry
@@ -256,9 +259,13 @@ export function ranges(scene, drawWalkers) {
     // The architecture batches are in campus coordinates. A tall hall or
     // narrow wing has a very loose sphere. Recheck its exact bounds on
     // turns, including reflected views and offscreen shadow casters.
-    for (const m of districts)
+    // A number for shadow is the reach of the wide shadow picture, which
+    // takes in every building that far out instead of the near ones only.
+    for (const m of districts) {
+      if (shadow) m.castShadow = m.userData.away < (shadow === true ? castRange(low) : shadow)
       m.visible = m.userData.districtInRange &&
         ((shadow && m.castShadow) || view.intersectsBox(m.geometry.boundingBox))
+    }
   }
 }
 

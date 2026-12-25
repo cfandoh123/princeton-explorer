@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { air } from './weather'
 import { yieldTask } from './loadSlices'
+import { glow, glowSteps, glowStrength } from './glow'
 
 // Only sample repeated vegetation once per program. Explicit requests
 // include hand-picked variants even if they share a material.
@@ -87,8 +88,11 @@ async function uploadBands(renderer, texture, width, height) {
 
 // Contact shading from the depth of the same frame. No second scene traversal.
 // Depth stored by the perspective camera is inverted back to metres.
-export function photographicLight(renderer) {
+// `night` runs from 0 in daylight to 1 after dark.
+export function photographicLight(renderer, night = { value: 0 }) {
   const size = new T.Vector2()
+  const halo = glow(renderer)
+  let steps = 0
   const depth = new T.DepthTexture(1, 1, T.UnsignedIntType)
   const target = new T.WebGLRenderTarget(1, 1, {
     colorSpace: T.SRGBColorSpace,
@@ -104,6 +108,9 @@ export function photographicLight(renderer) {
     stepUV: { value: new T.Vector2() },
     lens: { value: new T.Vector2() },
     limits: { value: new T.Vector2() },
+    glowMap: { value: null },
+    glow: { value: 0 },
+    sunny: { value: 1 },
   }
   const quad = new T.Mesh(
     new T.PlaneGeometry(2, 2),
@@ -114,7 +121,8 @@ export function photographicLight(renderer) {
       vertexShader: `varying vec2 at;
   void main(){at=uv;gl_Position=vec4(position.xy,0.,1.);}`,
       fragmentShader: `
-  uniform sampler2D frameMap;
+  uniform sampler2D frameMap,glowMap;
+  uniform float glow,sunny;
   uniform bool wetPass;
   uniform vec3 up;
   uniform highp sampler2D depthMap;
@@ -193,12 +201,22 @@ export function photographicLight(renderer) {
     if(wetPass && sampleColor.a<.986 && d<80.)
       col=reflectedLightAt(col,d,1.-sampleColor.a);
     float ao=occlusion(d,noise);
+    // Corner shade is the sky's light being cut off. Full sun fills most of it in.
+    ao*=1.-.42*smoothstep(.42,.95,dot(col,vec3(.2126,.7152,.0722)));
     col*=1.-ao*vec3(1.,.982,.941);
+    col+=glow*texture2D(glowMap,at).rgb;
     // Mild toe for shaded areas and a gradual roll-off on sunlit plaster.
     float L=dot(col,vec3(.2126,.7152,.0722));
     col=mix(col,vec3(L),.068);
     col=col*(1.16*col+.069)/(col*(.283*col+.786)+.103);
     col=clamp(col,0.,1.);
+    // In sunshine, shade leans to the blue of the sky and lit surfaces to the
+    // warmth of the sun, with a little more contrast between the two.
+    float lit=dot(col,vec3(.2126,.7152,.0722));
+    col*=mix(vec3(1.),mix(vec3(.955,.985,1.05),vec3(1.035,1.005,.95),smoothstep(.1,.78,lit)),sunny);
+    col=mix(col,col*col*(3.-2.*col),.13*sunny);
+    // Contrast deepens colour as well. Take that part back out.
+    col=mix(col,vec3(dot(col,vec3(.2126,.7152,.0722))),.09*sunny);
     vec2 corner=at-.5;
     col*=1.-.31*dot(corner,corner);
     gl_FragColor=vec4(col,1.);
@@ -238,6 +256,14 @@ export function photographicLight(renderer) {
       } finally {
         renderer.setRenderTarget(null)
       }
+      // A lit room is as bright after dark as by day, so only the open air
+      // follows the hour.
+      const dark = scene.userData.outdoors ? night.value : 0
+      const light = halo(target.texture, size.x, size.y, steps, dark)
+      uniforms.glowMap.value = light ?? target.texture
+      uniforms.glow.value = light ? glowStrength(dark) / steps : 0
+      // The sun's colouring fades under cloud, after dark and indoors.
+      uniforms.sunny.value = scene.userData.outdoors ? (1 - dark) * (1 - .75 * air.overcast.value) : 0
       if (air.wetPass.value) {
         const m = cam.matrixWorld.elements
         uniforms.up.value.set(m[1], m[5], m[9])
@@ -246,6 +272,10 @@ export function photographicLight(renderer) {
     } finally {
       air.wetPass.value = false
     }
+  }
+  // The glow has more copies of the picture on the heavier graphics levels.
+  present.quality = (level) => {
+    steps = glowSteps[level] ?? 0
   }
   // Submit window materials in one batch before the first outdoor draw.
   // The interior itself uses a different set of lights and fog.

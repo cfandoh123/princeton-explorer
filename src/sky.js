@@ -114,7 +114,7 @@ void main(){
   gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+d*29000.,1.);
 }`
 
-export function atmosphere(scene, sun, ambient, stars, renderer) {
+export function atmosphere(scene, sun, ambient, stars, renderer, shadows) {
   const U = {
     overcast: air.overcast, cloudShift: air.cloudShift,
     day: { value: 1 }, night: { value: 0 }, dusk: { value: 0 },
@@ -168,8 +168,7 @@ export function atmosphere(scene, sun, ambient, stars, renderer) {
   points.frustumCulled = false
   scene.add(points)
   const guide = skyGuide(scene, U, visibility, stars, positions, planets)
-  const anchor = new T.Vector3(1e6, 0, 0)
-  let shadowTime = 0, motionTime = -Infinity, planetTime = -Infinity
+  let motionTime = -Infinity, planetTime = -Infinity
   let moonTime = -Infinity, phase
   return function update(ms, cam, hideGuide = false) {
     const { dir, elevation: h } = solar(ms)
@@ -202,19 +201,7 @@ export function atmosphere(scene, sun, ambient, stars, renderer) {
       new T.Color(0x22262f).lerp(new T.Color(0xb8c6d6), day), config.cloud)
     air.skylight.value.copy(scene.fog.color)
     air.sunward.value.copy(U.sol.value)
-    // A high flight sees a much wider shadow map. Keep its center stable
-    // instead of rebuilding all casters every half second at sprint speed.
-    const step = Math.min(64, 20 + Math.max(0, cam.position.y - 18) * 0.75)
-    if (anchor.distanceTo(cam.position) > step || Math.abs(ms - shadowTime) > 45000) {
-      anchor.copy(cam.position)
-      shadowTime = ms
-      const radius = T.MathUtils.clamp(77 + Math.max(0, cam.position.y - 12) * 2.15, 77, 288)
-      Object.assign(sun.shadow.camera, { left: -radius, right: radius, top: radius, bottom: -radius })
-      sun.shadow.camera.updateProjectionMatrix()
-      sun.target.position.set(anchor.x, 0, anchor.z)
-      sun.position.copy(sun.target.position).addScaledVector(U.sol.value, 300)
-      renderer.shadowMap.needsUpdate = true
-    }
+    shadows.follow(cam.position, U.sol.value, ms)
     points.visible = night > 0
     if (points.visible) {
       U.horizon.value.fromArray(skyRotation(ms))

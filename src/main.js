@@ -11,6 +11,7 @@ import { loadHeights } from './heights'
 import { assemble, yieldTask } from './loadSlices'
 import { ranges } from './distance'
 import { campusShaders, photographicLight, viewShaders } from './light'
+import { sunShadows } from './shadows'
 import { waterEdges } from './water'
 import { fieldOfView } from './lens'
 import { soundtrack } from './music'
@@ -114,7 +115,7 @@ const stats = frameStats()
 let startup, contextLosses = 0
 // Include all passes, even a reflection, in the same sample.
 renderer.info.autoReset = false
-const expose = photographicLight(renderer)
+const expose = photographicLight(renderer, nightLight)
 renderer.shadowMap.enabled = true
 renderer.shadowMap.autoUpdate = false
 renderer.shadowMap.needsUpdate = true
@@ -135,7 +136,10 @@ Object.assign(sun.shadow.camera, {
 sun.shadow.radius = 1.35
 sun.shadow.normalBias = 0.032
 sun.shadow.bias = -0.000051
-scene.add(sky, sun, sun.target, cam)
+// The wide shadow picture's light comes straight after the sun.
+const shadows = sunShadows(sun, renderer)
+shadows.refresh(graphics.level)
+scene.add(sky, sun, sun.target, shadows.light, shadows.light.target, cam)
 scene.fog = new T.FogExp2(0xc4e4ff, 0.000062)
 const wet = waterEdges(data)
 // Leave time for input and progress updates between construction stages.
@@ -169,7 +173,7 @@ prepare(viewShaders(scene.children.slice(crowdStart)))
 const cull = ranges(scene, updateWalkers.draw)
 const weather = weatherSystem(scene, ground, buildingAt, skyOptions)
 const ambient = soundscape(scene, skyOptions)
-const updateSky = atmosphere(scene, sun, sky, stars, renderer),
+const updateSky = atmosphere(scene, sun, sky, stars, renderer, shadows),
   bike = new T.Scene(),
   avatar = avatars(cam, scene, bike),
   map = drawMap(data),
@@ -202,6 +206,8 @@ function applyGraphics() {
   scene.userData.graphics = level
   renderer.shadowMap.enabled = !low
   renderer.shadowMap.needsUpdate = true
+  shadows.refresh(level)
+  expose.quality(level)
   canvas.dataset.quality = level
   canvas.dataset.preference = graphics.choice
   const label = profiles[level].name
@@ -1053,7 +1059,8 @@ function frame(now) {
       now > hoverAfter)
   ) {
     activeFrame = !!(turning || distance || (mode === 1 && lift))
-    cull(cam.position, low, cam, renderer.shadowMap.enabled && renderer.shadowMap.needsUpdate,
+    cull(cam.position, low, cam,
+      renderer.shadowMap.enabled && renderer.shadowMap.needsUpdate && (shadows.casting || true),
       graphics.level === 'maximum')
     renderBikeShadow(renderer, sun, walk || mode === 2 ? bike : null, !!walk, null, blocked)
     expose(scene, cam, low)
@@ -1153,7 +1160,7 @@ if (!dialog.open && new URLSearchParams(location.search).get('photo') === '1') p
 frame(last)
 startup = performance.now()
 // A page test or a console can read where the visitor is and what was built.
-window.explorer = { p, census: ground.census, get mode() { return mode }, rooms, games: play, get social() { return social } }
+window.explorer = { p, census: ground.census, get mode() { return mode }, rooms, games: play, get social() { return social }, shadows }
 $('#loading').remove()
 if (import.meta.env.PROD && !localRooms) saveCampus()
 if (roomReady) roomReady.then(async (available) => {
