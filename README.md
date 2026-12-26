@@ -55,15 +55,17 @@ Press **G** for the list.
 
 | Game | Where | Goal |
 | --- | --- | --- |
-| Free throws | Jadwin Gymnasium | Five shots from the line |
+| Basketball | The Pit, behind Dillon Gym | Ten shots from the free-throw line or from three |
 | Crew sprint | Lake Carnegie | Pull on the catch for 200 metres |
 | Bonfire | Cannon Green | Stack ten tiers and light it |
 | Field goal | Princeton Stadium | Three kicks, each from further out |
 | Tiger trail | Across the campus | Eight clues, eight buildings |
 
-The first four are played with the Space bar or a tap. The Tiger trail sends you to each building on foot or by bike; flying over one does not count.
+Basketball is played on the Outdoor Court itself: the game takes your tiger there. Hold the Space bar, or the Shoot button, while the bar fills, and let go in the green. Too soon and the shot is short; too late and it is long. Esc ends the game.
 
-The bonfire and the field goal are also offered when you walk onto Cannon Green or into the stadium. The free throws and the sprint can be started inside Jadwin Gymnasium and the boathouse.
+The next three are played with the Space bar or a tap. The Tiger trail sends you to each building on foot or by bike; flying over one does not count.
+
+Basketball, the bonfire and the field goal are also offered when you walk onto the court, Cannon Green or into the stadium. The sprint can be started inside the boathouse.
 
 ## Sky, time and weather
 

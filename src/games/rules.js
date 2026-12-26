@@ -88,6 +88,8 @@ export function bonfireDrop(s, x, goal = tiers) {
 // ---- Field goal at the stadium -------------------------------------------
 // The crossbar is ten feet up and the uprights are eighteen and a half feet apart.
 export const posts = { bar: 3.05, wide: 5.64 }
+// A marker that runs up a bar and back, once a second each way.
+export const backAndForth = (t) => 1 - Math.abs(1 - (t % 2))
 export const kicks = [25, 35, 45]
 // aim runs from -1 (far left) to 1, power from 0 to 1, wind in metres per
 // second squared across the field. Too much leg hooks the ball.

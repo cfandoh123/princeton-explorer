@@ -1,16 +1,17 @@
 import { $, modal, dialog, icon } from '../ui'
 import './games.css'
-import { basket, freeThrow, made, meter } from './hoops'
+import { rounds } from './hoops'
+import { best as record, store } from './scores'
 import {
-  bonfireDrop, bonfireStart, course, crewPhase, crewPull, crewStart, crewStep, kick, kicks, posts, split, swing, tiers, trail,
-  trailRead,
+  backAndForth, bonfireDrop, bonfireStart, course, crewPhase, crewPull, crewStart, crewStep, kick, kicks, posts, split, swing,
+  tiers, trail, trailRead,
 } from './rules'
 
 // The five games, in the order of the list. Each note is a sentence about
 // the place it is played, kept to what is widely recorded.
 export const games = [
-  { key: 'hoops', title: 'Free throws', where: 'Jadwin Gymnasium', goal: 'Five shots from the line',
-    note: 'The basketball floor of Jadwin Gymnasium has been Carril Court since 2009, named for the coach Pete Carril.' },
+  { key: 'hoops', title: 'Basketball', where: 'The Pit, behind Dillon Gym', goal: 'Ten shots from the free-throw line or from three',
+    note: 'The Outdoor Court behind Dillon Gymnasium, which students call the Pit, opened in August 2025.' },
   { key: 'crew', title: 'Crew sprint', where: 'Lake Carnegie', goal: 'Pull on the catch for 200 metres',
     note: 'Lake Carnegie was made for rowing. Andrew Carnegie paid for it, and it opened in December 1906.' },
   { key: 'bonfire', title: 'Bonfire', where: 'Cannon Green', goal: 'Stack ten tiers and light it',
@@ -21,19 +22,12 @@ export const games = [
     note: 'A walk from the front of the campus down to the lake.' },
 ]
 
-const store = (key, value) => {
-  try {
-    if (value === undefined) return localStorage.getItem('princeton.game.' + key)
-    localStorage.setItem('princeton.game.' + key, value)
-  } catch { /* A private tab keeps nothing, and the games still play. */ }
-  return null
-}
 const clockTime = (seconds) => Math.floor(seconds / 60) + ':' + (seconds % 60).toFixed(1).padStart(4, '0')
 
 // Where on the campus two of the games are offered to someone walking by.
 const green = [-270, -246]
 
-export function gamesUI({ gap, buildings, announce }) {
+export function gamesUI({ gap, buildings, announce, court }) {
   let frame, stopGame, found = 0, walking = false
   const stadium = buildings.find((b) => b.campus && b.name === 'Princeton Stadium')
   const targets = trail.map((stop) => buildings.filter((b) => b.campus && b.name === stop.at))
@@ -112,87 +106,7 @@ export function gamesUI({ gap, buildings, announce }) {
   function stop() {
     stopGame?.()
   }
-  const best = (key, value, lower) => {
-    const before = Number(store(key))
-    const better = !before || (lower ? value < before : value > before)
-    if (better) store(key, String(value))
-    return better && before ? ' A new best.' : ''
-  }
-
-  // ---- Free throws ----
-  function hoops(game) {
-    let shots = 0, makes = 0, phase = 'aim', clock = 0, power = 0, path, result = ''
-    const scale = 46, floor = 200, hoop = 300
-    const view = stage(game, '<div class="meter"><b></b></div>', () => {
-      if (phase === 'aim') {
-        power = meter(clock * 1.15)
-        path = freeThrow(power)
-        phase = 'flight'
-        clock = 0
-      } else if (phase === 'done') {
-        shots = makes = 0
-        phase = 'aim'
-        clock = 0
-        result = ''
-      }
-    }, (c, dt) => {
-      clock += dt
-      if (phase === 'flight' && clock > 1.75) {
-        shots++
-        if (made(power)) makes++
-        result = made(power) ? 'Good!' : power < .667 ? 'Short.' : 'Long.'
-        phase = shots === 5 ? 'done' : 'aim'
-        clock = 0
-        if (phase === 'done') result = makes + ' of 5.' + best('hoops', makes) + (makes === 5 ? ' Nothing but net.' : '')
-      }
-      $('.meter b').style.left = (phase === 'aim' ? meter(clock * 1.15) : power) * 100 + '%'
-      view.status(phase === 'done' ? result : 'Shot ' + Math.min(5, shots + 1) + ' of 5 · ' + makes + ' made' + (result && phase === 'aim' ? ' · ' + result : ''))
-      view.label(phase === 'done' ? 'Shoot again' : phase === 'aim' ? 'Shoot' : '…')
-      // The court from the side: the shooter on the left, the basket on the right.
-      c.fillStyle = '#20303c'
-      c.fillRect(0, 0, 360, 220)
-      c.fillStyle = '#c18c50'
-      c.fillRect(0, floor, 360, 20)
-      c.fillStyle = '#e77500'
-      c.fillRect(hoop - 5.8 * scale, floor, 5.8 * scale + 30, 3)
-      const x = (depth) => hoop - depth * scale, y = (height) => floor - height * scale
-      c.fillStyle = '#9ba1a6'
-      c.fillRect(x(-1.35), y(3.3), 6, 3.3 * scale)
-      c.fillRect(x(-.4), y(3.36), 1.35 * scale - 18, 5)
-      c.fillStyle = '#eef4f6'
-      c.fillRect(x(-basket.glass), y(4.05), 4, 1.07 * scale)
-      c.strokeStyle = '#e0521a'
-      c.lineWidth = 3
-      c.beginPath()
-      c.moveTo(x(basket.radius), y(basket.height))
-      c.lineTo(x(-basket.radius - .1), y(basket.height))
-      c.stroke()
-      c.strokeStyle = '#f3f1ea'
-      c.lineWidth = 1
-      for (let i = 0; i <= 4; i++) {
-        c.beginPath()
-        c.moveTo(x(basket.radius - i * basket.radius / 2), y(basket.height))
-        c.lineTo(x(basket.radius * .6 - i * basket.radius * .3), y(basket.height - .42))
-        c.stroke()
-      }
-      // The shooter, in orange and black.
-      const sx = x(5.25)
-      c.fillStyle = '#1c1c20'
-      c.fillRect(sx - 5, y(.9), 10, .9 * scale)
-      c.fillStyle = '#e77500'
-      c.fillRect(sx - 7, y(1.55), 14, .68 * scale)
-      c.beginPath()
-      c.arc(sx, y(1.72), 7, 0, 7)
-      c.fill()
-      const [, by, bz] = phase === 'flight' ? path(Math.min(clock, 1.3)) : [0, 1.78, 5]
-      c.fillStyle = '#e0762a'
-      c.beginPath()
-      c.arc(x(bz), y(by), basket.ball * scale, 0, 7)
-      c.fill()
-      c.strokeStyle = '#3a240f'
-      c.stroke()
-    })
-  }
+  const best = (key, value, lower) => (record(key, value, lower).better ? ' A new best.' : '')
 
   // ---- Crew sprint ----
   function crew(game) {
@@ -358,7 +272,7 @@ export function gamesUI({ gap, buildings, announce }) {
         phase = 'power'
         clock = 0
       } else if (phase === 'power') {
-        power = meter(clock * 1.25)
+        power = backAndForth(clock * 1.25)
         shot = kick(aim, power, kicks[n], wind)
         phase = 'flight'
         clock = 0
@@ -381,7 +295,7 @@ export function gamesUI({ gap, buildings, announce }) {
         else wind = gust()
       }
       $('.aim b').style.left = ((phase === 'aim' ? sweep(clock) : aim) + 1) * 50 + '%'
-      $('.meter.kick b').style.left = (phase === 'power' ? meter(clock * 1.25) : phase === 'aim' ? 0 : power) * 100 + '%'
+      $('.meter.kick b').style.left = (phase === 'power' ? backAndForth(clock * 1.25) : phase === 'aim' ? 0 : power) * 100 + '%'
       const yards = kicks[Math.min(n, kicks.length - 1)]
       view.status(phase === 'done' ? call : yards + ' yards · wind ' + (wind ? (wind > 0 ? '→ ' : '← ') + Math.abs(wind).toFixed(1) : 'calm') +
         (phase === 'flight' && clock > shot.time ? ' · ' + shot.call : call && phase === 'aim' ? ' · ' + call : ''))
@@ -459,6 +373,28 @@ export function gamesUI({ gap, buildings, announce }) {
     }
   }
 
+  // ---- Basketball ----
+  // Played out on the court itself, not in this window: choose where to
+  // shoot from, and the tiger is taken to the Pit.
+  function hoops(game) {
+    stop()
+    const scores = Object.entries(rounds).map(([kind, round]) => {
+      const before = Number(store('hoops.' + kind))
+      return `<button class="game" data-from="${kind}"><span><b>${round.title}</b><small>${round.shots} shots` +
+        (round.worth > 1 ? ', ' + round.each + ' from each of ' + round.stands.length + ' spots' : '') +
+        (before ? ' · best ' + before + (round.worth > 1 ? ' points' : ' of ' + round.shots) : '') + `</small></span>${icon('arrow')}</button>`
+    }).join('')
+    modal(game.title, `<p>${game.note}</p><p>Hold the button while the bar fills, and let go in the green. Too soon and the shot is short. Too late and it is long.</p>
+      ${scores}<p class="hint">Hold the Shoot button, or the Space bar. Esc ends the game.</p>`, 'games')
+    dialog.querySelectorAll('[data-from]').forEach((el) => {
+      el.onclick = () => {
+        dialog.close()
+        court?.start(el.dataset.from)
+      }
+    })
+    dialog.querySelector('[data-from]').focus({ preventScroll: true })
+  }
+
   const screens = { hoops, crew, bonfire, kick: fieldGoal, trail: trailCard }
   function open(key) {
     const game = games.find((item) => item.key === key)
@@ -478,8 +414,8 @@ export function gamesUI({ gap, buildings, announce }) {
     const game = games.find((item) => item.key === key)
     if (!game) return
     if (key === 'trail') return trailCard(game)
+    if (key === 'hoops') return hoops(game)
     const how = {
-      hoops: 'Stop the marker in the orange band to make the shot.',
       crew: 'Pull each time the marker crosses the middle. Good strokes in a row build speed.',
       bonfire: 'Set each swinging tier down on the one below. What overhangs is lost.',
       kick: 'Stop the aim, then stop the power in the orange band. Mind the wind, and do not overhit.',
@@ -500,6 +436,7 @@ export function gamesUI({ gap, buildings, announce }) {
     // A game within reach of someone on foot: the label for the button, and what it does.
     offer(x, z, onFoot) {
       if (!onFoot) return
+      if (court?.near(x, z)) return ['Shoot some hoops', () => intro('hoops')]
       if (Math.hypot(x - green[0], z - green[1]) < 9) return ['Build the bonfire', () => intro('bonfire')]
       if (stadium && gap(stadium.p, x, z) < 7) return ['Kick a field goal', () => intro('kick')]
     },

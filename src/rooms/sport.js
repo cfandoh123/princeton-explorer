@@ -101,8 +101,6 @@ export function court(k, o = {}) {
         for (const z of [-half / 2, half / 2]) c.strokeRect(-across + .4, z - half / 2 + .5, across * 2 - .8, half - 1)
       }
     },
-    // The free-throw line of the far basket.
-    activity: { x: 0, z: -half + 5.8, radius: 1.5, title: 'Shoot free throws', game: 'hoops', yaw: 0, pitch: .12 },
   }
 }
 

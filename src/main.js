@@ -37,6 +37,7 @@ import { walkers, routeBatches } from './walkers'
 import { interiors } from './interiors'
 import { gap } from './rooms/sites'
 import { gamesUI } from './games/play'
+import { shootout } from './games/shootout'
 import { roomServer, waitForRooms } from './together/availability'
 import { nearestPlace, reportAddress, viewLink } from './report'
 
@@ -323,6 +324,7 @@ function settle(fits) {
 }
 function setMode(m) {
   if (rooms?.inside) rooms.leave()
+  court?.stop()
   graphics.reset(performance.now())
   p.fall = undefined
   p.wheels = undefined
@@ -366,7 +368,7 @@ function overview() {
 // Fly to a place and look at it from the south.
 // The tour stop the player is at, and where they arrived. The stop's card
 // stays up until they have moved away from that spot.
-let touring = null, arrived = [0, 0], rooms
+let touring = null, arrived = [0, 0], rooms, court
 function visit(target) {
   dialog.close()
   reset()
@@ -654,7 +656,27 @@ rooms = interiors(data, {
     else play.intro(item.game)
   },
 })
-const play = gamesUI({ gap, buildings: data.buildings })
+// Basketball is played out on the court, with the tiger and the campus's own camera.
+court = shootout({
+  scene, p, tiger: bike,
+  // The ball is heard when the campus's sounds are switched on.
+  sound: () => ambient.active,
+  enter() {
+    reset()
+    dialog.close()
+    document.exitPointerLock?.()
+    if (photo) photoMode(false)
+    touring = null
+    setMode(0)
+    mapX = undefined
+    lastUpdate = -Infinity
+  },
+  leave() {
+    reset()
+    drawn = null
+  },
+})
+const play = gamesUI({ gap, buildings: data.buildings, court })
 $('#games').onclick = play.browse
 for (const item of named) item.rooms = rooms.sites.find((site) => site.name === item.name)?.rooms.length
 visit.enter = (item) => {
@@ -706,9 +728,20 @@ canvas.addEventListener(
   },
   { passive: false },
 )
-onblur = reset
+onblur = () => {
+  reset()
+  court.cancel()
+}
 onkeydown = (e) => {
   if (dialog.open) return
+  // On the court the only keys are the one that shoots and the one that ends the game.
+  if (court.active) {
+    if (e.code === 'Space' || e.code === 'Enter') {
+      e.preventDefault()
+      if (!e.repeat) court.hold(true)
+    } else if (e.code === 'Escape') court.stop()
+    return
+  }
   if (!e.repeat && e.code === 'KeyP') {
     photoMode(!photo)
     return
@@ -737,6 +770,7 @@ onkeydown = (e) => {
 }
 onkeyup = (e) => {
   if (e.code === 'Space' && !dialog.open) e.preventDefault()
+  if (court.active && (e.code === 'Space' || e.code === 'Enter')) court.hold(false)
   keys[e.code] = false
 }
 let drag = 0, looking = false, holdUntil = 0
@@ -754,6 +788,7 @@ const cancelLook = dragControl(canvas, (event, dx, dy) => {
   looking = false
   if (event?.type !== 'pointerup' || drag >= 4) return
   if (photo) return photoMode(false)
+  if (court.active) return
   if (event.pointerType === 'mouse' && !document.pointerLockElement)
     canvas.requestPointerLock?.()?.catch(() => {})
 })
@@ -874,13 +909,15 @@ function frame(now) {
   }
   social?.prepare()
   const fast = keys.ShiftLeft || sprinting
+  // A game on the court places the tiger and the camera itself.
+  const shooting = court.active && !rooms.inside
   let step = dt * (mode === 1 ? 22 : 5) * (fast ? 2 : 1)
-  let f = axis('KeyW', 'KeyS') + touch[1],
-    s = axis('KeyD', 'KeyA') + touch[0]
+  let f = shooting ? 0 : axis('KeyW', 'KeyS') + touch[1],
+    s = shooting ? 0 : axis('KeyD', 'KeyA') + touch[0]
   p.frameTime = dt
-  p.firstPerson = firstPerson()
+  p.firstPerson = !shooting && firstPerson()
   if (!photo) {
-    const target = fieldOfView(mode, cam.aspect, p.firstPerson)
+    const target = shooting ? court.fov(cam.aspect) : fieldOfView(mode, cam.aspect, p.firstPerson)
     if (target !== cam.fov) {
       cam.fov = Math.abs(target - cam.fov) < .025 ? target : T.MathUtils.damp(cam.fov, target, 10, dt)
       cam.updateProjectionMatrix()
@@ -943,7 +980,8 @@ function frame(now) {
     p.alt = eye - terrain
   }
   let bikeBlockedStep = false
-  if (mode === 2) {
+  if (shooting) court.step(dt)
+  else if (mode === 2) {
     const turn = p.yaw - oldYaw
     p.yaw = oldYaw
     bikeBlockedStep = !ride(p, turn, f * step, ground, bikeTraffic)
@@ -990,6 +1028,7 @@ function frame(now) {
   const starGuide = mode === 1 && p.pitch > .2 && nightLight.value > .7 &&
     (skyOptions.lines || skyOptions.names || skyOptions.planets)
   avatar(mode, now, bank, cam.aspect, p, ground, travel, blocked, photo || starGuide, null, walk)
+  if (shooting) court.view(cam, dt)
   social?.tick(now, floor, dt)
   if (!social?.connected) ms = syncClock && speed === 1 ? Date.now() : ms + delta * 1000 * speed
   if (minute !== Math.floor(ms / 60000)) {
@@ -1005,7 +1044,7 @@ function frame(now) {
     if (!nearby) talk.hidden = true
     animate = state.active
     lastUpdate = now
-    const onFoot = mode === 0 && !photo
+    const onFoot = mode === 0 && !photo && !shooting
     rooms.offer(p.x, p.z, onFoot, play.offer(p.x, p.z, onFoot))
     play.arrive(p.x, p.z, mode !== 1 && !photo)
   }
@@ -1056,6 +1095,7 @@ function frame(now) {
   ].join('/')
   if (
     drawn !== signature ||
+    shooting ||
     (!photo && now - paintedAt >= weatherFrame) ||
     (starry && !photo && !low && now - paintedAt >= 170 && delta < .08 && now > hoverAfter) ||
     (animate && mode !== 1 && !photo && now - paintedAt >= 80 && delta < .09) ||
@@ -1168,7 +1208,7 @@ if (!dialog.open && new URLSearchParams(location.search).get('photo') === '1') p
 frame(last)
 startup = performance.now()
 // A page test or a console can read where the visitor is and what was built.
-window.explorer = { p, census: ground.census, get mode() { return mode }, rooms, games: play, get social() { return social }, shadows, surfaces, season }
+window.explorer = { p, census: ground.census, get mode() { return mode }, rooms, games: play, court, get social() { return social }, shadows, surfaces, season }
 $('#loading').remove()
 if (import.meta.env.PROD && !localRooms) saveCampus()
 if (roomReady) roomReady.then(async (available) => {

@@ -289,6 +289,7 @@ export function bicycle(bike, part, ball, box, stick, model) {
     paddle.visible = scarf.visible = !cart
     for (const {arm} of arms) {
       arm.visible = !cart || passenger
+      arm.rotation.y = 0
       if (passenger) arm.rotation.x = -.55
     }
     for (const l of legs) {
@@ -329,17 +330,24 @@ export function bicycle(bike, part, ball, box, stick, model) {
       stride = (stride + Math.abs(travel) / length) % 1
       // A lift holds the tiger still. It squats over planted feet and
       // swings both arms from the shoulder to a palm height above the ground.
+      // With `squeeze` the paws come together, as round a ball, and `hop`
+      // takes the whole body that far off the floor.
       const pose = p.lift
       const swing = travel && !pose ? -sin(2 * PI * stride) : 0
       const drop = T.MathUtils.lerp(.11 + .095 * swing ** 2, .201 - .052 * swing ** 2, run)
       const sink = pose ? .46 * pose.crouch : 0
-      bike.position.set(p.x, floor - drop - sink, p.z)
+      bike.position.set(p.x, floor - drop - sink + (pose?.hop ?? 0), p.z)
       bike.rotation.set(0, -heading, 0, 'YXZ')
+      // Turned inwards, an arm reaches a little further and hangs a little steeper.
+      const [span, rest] = pose?.squeeze ? [.53, .432] : [.515, .445]
       const raised = pose ? Math.asin(T.MathUtils.clamp(
-        (pose.hands + drop + sink - 1.382) / .515, -1, 1)) + .445 : 0
-      for (const {arm,s} of arms) arm.rotation.x = pose
-        ? T.MathUtils.lerp(-1.04, raised + (pose.brush ? s * .1 : 0), pose.hold)
-        : -1.04 - s * swing * (.48 + .23 * run)
+        (pose.hands + drop + sink - 1.382) / span, -1, 1)) + rest : 0
+      for (const {arm,s} of arms) {
+        arm.rotation.x = pose
+          ? T.MathUtils.lerp(-1.04, raised + (pose.brush ? s * .1 : 0), pose.hold)
+          : -1.04 - s * swing * (.48 + .23 * run)
+        if (pose?.squeeze) arm.rotation.y = s * .45 * pose.squeeze * pose.hold
+      }
       for (const l of legs) {
         const [offset, lift] = travel && !pose
           ? strideFoot(stride + (l.s < 0 ? .5 : 0), length, run)

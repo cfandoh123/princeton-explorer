@@ -17,6 +17,7 @@ import { fountains, sculpture, special } from './landmarks'
 import { canopySpacing, plantingMask } from './planting'
 import { campusLamps, lampPost } from './lamps'
 import { ivied, ivy } from './ivy'
+import { levelled, mapCourt, outdoorCourt } from './pit'
 import { plantingField } from './surfaceBake'
 import { isStreet } from './streets'
 import { bounds, buildingIndex, inside, nearLine } from './geo'
@@ -586,7 +587,8 @@ async function landscape(scene, data, ground, g, steps, compact, pause, prepare,
 }
 
 export async function build(scene, data, terrain, compact, pause, prepare) {
-  const survey = terrainSampler(terrain)
+  mapCourt(data)
+  const survey = levelled(terrainSampler(terrain))
   const g = await assemble(groundMesh(survey, terrainRows), pause),
     grid = terrainGrid(g),
     steps = stepIndex()
@@ -638,6 +640,7 @@ export async function build(scene, data, terrain, compact, pause, prepare) {
   const paved = plantingMask(data)
   const lamps = campusLamps(data, paved)
   for (const [x, z] of lamps) lampPost(decor, x, ground(x, z), z)
+  outdoorCourt(decor, fixtures)
   const pools = new Batch()
   water(pools, data, ground)
   if (pools.count) {
