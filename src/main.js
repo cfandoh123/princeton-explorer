@@ -39,6 +39,7 @@ import { gap } from './rooms/sites'
 import { gamesUI } from './games/play'
 import { shootout } from './games/shootout'
 import { bridgePlace } from './bridge'
+import { fieldPlaces } from './fields'
 import { roomServer, waitForRooms } from './together/availability'
 import { nearestPlace, reportAddress, viewLink } from './report'
 
@@ -184,7 +185,7 @@ const updateSky = atmosphere(scene, sun, sky, stars, renderer, shadows),
   bike = new T.Scene(),
   avatar = avatars(cam, scene, bike),
   map = drawMap(data),
-  named = [...landmarks(data), bridgePlace(ground)],
+  named = [...fieldPlaces(), ...landmarks(data), bridgePlace(ground)],
   route = tour(named)
 prepare(viewShaders(scene.children.slice(sceneStart)))
 if (!lightweight(graphics.level)) prepareRiderShadow(renderer, bike)

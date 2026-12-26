@@ -19,6 +19,9 @@ import { campusLamps, lampPost } from './lamps'
 import { ivied, ivy } from './ivy'
 import { levelled, mapCourt, outdoorCourt } from './pit'
 import { mapBridge, streickerBridge } from './bridge'
+import { graded, mapFields, playingFields } from './fields'
+import { receiveBikeShadow } from './bikeShadow'
+import { grain } from './grain'
 import { plantingField } from './surfaceBake'
 import { isStreet } from './streets'
 import { bounds, buildingIndex, inside, nearLine } from './geo'
@@ -55,6 +58,34 @@ architecture.onBeforeCompile = (shader) => {
       'vec3 shaded=outgoingLight;\noutgoingLight+=lamps*max(0.,glow)*vec3(1.,.58,.235);\n#include <opaque_fragment>',
     )
   glazing(shader)
+}
+// Paint laid on the ground, for the playing fields: a flat colour with the
+// grain of a carpet, the shadow of whoever crosses it, and the floodlights'
+// pools at night. Each sheet of paint is drawn a step nearer the eye than
+// the one under it, so that from any distance it shows and does not flicker.
+// A sheet that is not flat takes the same step all over, whatever its slope.
+function painted(level, flat = true) {
+  const paint = mat.clone()
+  paint.polygonOffset = true
+  paint.polygonOffsetFactor = flat ? -2 * level : 0
+  paint.polygonOffsetUnits = -4 * level
+  paint.onBeforeCompile = (shader) => {
+    haze(shader)
+    receiveBikeShadow(shader, 'paintPoint')
+    shader.uniforms.lamps = nightLight
+    shader.uniforms.poolsMap = poolsMap
+    shader.uniforms.grain = { value: grain() }
+    shader.vertexShader = 'varying vec3 paintPoint;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\npaintPoint=position;')
+    shader.fragmentShader = poolShader + 'uniform float lamps; uniform sampler2D grain; varying vec3 paintPoint;\n' +
+      shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `outgoingLight*=1.+(1.-smoothstep(30.,140.,length(vViewPosition)))*
+          (.16*(texture2D(grain,paintPoint.xz*.758).r-.5)+.1*(texture2D(grain,paintPoint.xz*.109).a-.5));
+        outgoingLight+=lamps*poolLight(paintPoint)*diffuseColor.rgb*poolColor(paintPoint);
+        #include <opaque_fragment>`)
+  }
+  return paint
 }
 const cube = new T.BoxGeometry(),
   round = new T.CylinderGeometry(1, 1, 1, 24),
@@ -591,7 +622,8 @@ async function landscape(scene, data, ground, g, steps, compact, pause, prepare,
 export async function build(scene, data, terrain, compact, pause, prepare) {
   mapCourt(data)
   mapBridge(data)
-  const survey = levelled(terrainSampler(terrain))
+  mapFields(data)
+  const survey = graded(levelled(terrainSampler(terrain)))
   const g = await assemble(groundMesh(survey, terrainRows), pause),
     grid = terrainGrid(g),
     steps = stepIndex()
@@ -645,6 +677,20 @@ export async function build(scene, data, terrain, compact, pause, prepare) {
   for (const [x, z] of lamps) lampPost(decor, x, ground(x, z), z)
   outdoorCourt(decor, fixtures)
   streickerBridge(decor, ground, fixtures)
+  // The playing fields' carpets, lines and lettering lie in the ground's own
+  // plane, in sheets: carpet, lines, what is painted over lines, and the
+  // pitcher's mound, which is heaped up from it.
+  const sheets = [new Batch(), new Batch(), new Batch(), new Batch()]
+  playingFields(sheets, decor, fixtures, ground)
+  for (const [level, sheet] of sheets.entries()) {
+    if (!sheet.count) continue
+    const laid = packBatch(sheet)
+    laid.userData.trim = sheet.trim
+    const paint = sheet.mesh(null, laid)
+    paint.material = painted(level + 1, level < 3)
+    paint.castShadow = false
+    tileMesh(scene, paint, 240)
+  }
   const pools = new Batch()
   water(pools, data, ground)
   if (pools.count) {

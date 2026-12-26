@@ -31,6 +31,8 @@ The campus opens in flight. Switch between **Walk**, **Fly** and **Bike** with t
 
 Streicker Bridge, the footbridge over Washington Road, can be walked and cycled across from Icahn Laboratory to Jadwin Hall and Frick Chemistry Laboratory, and the road passes beneath it. Switch from **Fly** to **Walk** above its deck to land on it.
 
+Five playing fields are laid out with their lines: Powers Field inside Princeton Stadium, Finney and Campbell Fields beside it, Clarke Field for baseball, and Plummer Field east of Yeh College. Plummer, Finney and Campbell are fenced, so walk in by a gate; Clarke Field has a way in beside each dugout. Their names are on the map and the labels, and the floodlit ones are lit after dark.
+
 On a phone or tablet, drag the joystick to move and push it past its top edge to sprint. Swipe the scene to look around. The two arrow buttons climb and descend in flight. Prompts such as **Go inside** and **Talk** appear as buttons to tap.
 
 ## Finding places
@@ -120,7 +122,7 @@ This serves the game with its own room server at http://127.0.0.1:4201. Open it 
 
 ## How accurate it is
 
-Building outlines, paths and trees come from OpenStreetMap. Ground levels and most building heights are measured from a 2015 air survey, so buildings finished since then use estimated heights. Room sizes and furniture are estimates, and no interior is a survey of the real room. Streicker Bridge follows its mapped walks and published dimensions; its arch, columns and railings are placed from photographs.
+Building outlines, paths and trees come from OpenStreetMap. Ground levels and most building heights are measured from a 2015 air survey, so buildings finished since then use estimated heights. Room sizes and furniture are estimates, and no interior is a survey of the real room. Streicker Bridge follows its mapped walks and published dimensions; its arch, columns and railings are placed from photographs. The playing fields lie where the map and the survey have them, with lines to the published sizes of each sport; their colours, lettering, fences, gates and dugouts are placed from photographs, and Plummer Field's pitch is estimated from one.
 
 ## Data and credits
 
