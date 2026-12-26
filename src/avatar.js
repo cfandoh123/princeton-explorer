@@ -81,5 +81,11 @@ export function avatars(cam, scene, bike = new T.Scene()) {
     tail.rotation.x = 0.168 + 0.045 * Math.sin(time * 0.003 - 0.53)
   }
   update.models = [tiger, bike]
+  // Tracks are left through a source: its `step` hears of each paw that
+  // comes off the ground, and its `roll` of the bicycle's rear wheel.
+  update.leave = (source) => {
+    pedal.trod = source?.step
+    pedal.rolled = source?.roll
+  }
   return update
 }

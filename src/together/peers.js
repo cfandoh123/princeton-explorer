@@ -23,10 +23,13 @@ export function scarf(avatar) {
 // How far away another visitor is still drawn. Past it the map shows them.
 const reach = 170
 
-function peer() {
+function peer(tracks) {
   const root = new T.Group()
   const pivot = new T.Object3D()
   const animate = avatars(pivot, root, new T.Group())
+  // Another visitor leaves tracks in the snow, as this one does.
+  const trail = tracks?.source()
+  animate.leave(trail)
   batchParts(animate.models[0], new Set())
   const paint = scarf(animate)
   const tag = document.createElement('span')
@@ -34,7 +37,8 @@ function peer() {
   tag.hidden = true
   document.querySelector('#hud').append(tag)
   const point = new T.Vector3()
-  function draw(player, v, now, travel, dt, scene) {
+  function draw(player, v, now, travel, dt, scene, outdoors) {
+    if (trail) trail.active = outdoors
     paint(player.look)
     if (root.parent !== scene) scene.add(root)
     root.visible = true
@@ -111,7 +115,7 @@ export function interpolate(old, next, dt) {
   return v
 }
 
-export function visitors({ scene, cam, rooms, sight }) {
+export function visitors({ scene, cam, rooms, sight, tracks }) {
   const peers = new Map()
   const reactions = new Map()
   let previousRoom
@@ -165,9 +169,9 @@ export function visitors({ scene, cam, rooms, sight }) {
         entry.actor?.hide()
         continue
       }
-      const actor = (entry.actor ??= peer())
+      const actor = (entry.actor ??= peer(tracks))
       if (!actor.root.visible) changed = true
-      actor.draw(player, v, now, entry.travel, dt, room?.scene ?? scene)
+      actor.draw(player, v, now, entry.travel, dt, room?.scene ?? scene, !room)
     }
     return changed
   }

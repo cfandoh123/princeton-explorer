@@ -5,7 +5,7 @@ import { receiveBikeShadow } from './bikeShadow'
 import { air, shelterPars } from './weather'
 import { frame } from './place'
 import { depthOf, laidPars, laidUniforms, onLayer, tileOf } from './masonry'
-import { lawnSeason, season, seasonPars, snowPars, snowUniforms } from './season'
+import { lawnSeason, season, seasonPars, snowPars, snowUniforms, winter } from './season'
 
 // Blend distant blocks into the atmosphere without hiding the skyline.
 export function haze(shader) {
@@ -115,11 +115,10 @@ ${lawnSeason}   // Still water takes its colour from the sky above it.
    // paving with a little left behind. Still water freezes under it.
    float snowHere=0.;
    if(snowLying>0.){
-     float open=1.-smoothstep(.3,.7,under+.3*(patches.b-.5));
-     float drift=smoothstep(.28,.72,.6*coarse.a+.4*patches.a);
-     float deep=smoothstep(drift-.14,drift+.05,snowLying*1.1)*open;
+     float open=snowOpen(patches,under);
+     float deep=snowDeep(coarse,patches,open);
      // How far the shovels and the ploughs have got.
-     float cleared=1.-smoothstep(.82,.98,snowFresh);
+     float cleared=1.-smoothstep(${winter.clears[0]},${winter.clears[1]},snowFresh);
      // What they leave: packed patches on a walk, slush along a road.
      float left=mix(.4*smoothstep(.58,.8,.5*coarse.a+.5*patches.a),.55*smoothstep(.56,.8,patches.a),pavement);
      // The wind sweeps the ice bare in places.

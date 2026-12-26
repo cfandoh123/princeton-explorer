@@ -13,7 +13,8 @@ export function placement(ear, source, radius) {
   return { pan, gain: fade * fade * (3 - 2 * fade) }
 }
 
-export function soundscape(scene, options) {
+// `snowy()` says how much snow is under the visitor's feet, 0 to 1.
+export function soundscape(scene, options, snowy = () => 0) {
   const openOutput = playbackDevice()
   const fountains = scene.children.filter((m) => m.userData.jetRadius || m.userData.flowRadius)
   let ctx,
@@ -32,7 +33,8 @@ export function soundscape(scene, options) {
   let previous = -Infinity,
     lastStep = 0,
     pace = 0,
-    side = 1
+    side = 1,
+    crunches = 0
   function bed(type, pitch, q, rate) {
     const loop = ctx.createBufferSource()
     loop.loop = true
@@ -73,22 +75,58 @@ export function soundscape(scene, options) {
     steam = bed('highpass', 2600, 0.58, 1.04)
     surface = bed('lowpass', 140, 0.5, 0.71)
   }
-  function tread(now, wet) {
+  function tread(now, wet, snow = 0) {
     const sound = ctx.createBufferSource()
     sound.buffer = buffer
     const filter = ctx.createBiquadFilter()
     filter.type = 'lowpass'
-    filter.frequency.setValueAtTime(680 + wet * 1400, ctx.currentTime)
+    // Snow takes the knock out of a step.
+    filter.frequency.setValueAtTime((680 + wet * 1400) * (1 - 0.45 * snow), ctx.currentTime)
     filter.frequency.exponentialRampToValueAtTime(112, ctx.currentTime + 0.105)
     const gain = ctx.createGain()
     gain.gain.value = 0.0001
-    gain.gain.exponentialRampToValueAtTime(0.37, ctx.currentTime + 0.007)
+    gain.gain.exponentialRampToValueAtTime(0.37 * (1 - 0.5 * snow), ctx.currentTime + 0.007)
     gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.148)
     const pan = ctx.createStereoPanner()
     pan.pan.value = 0.14 * side
+    if (snow > 0.05) crunch(now, snow, pan)
     side = -side
     sound.connect(filter).connect(gain).connect(pan).connect(bus)
     sound.start(ctx.currentTime, (now * 0.001) % 2, 0.15)
+  }
+  // Snow gives under a foot and creaks as it packs: a longer and brighter
+  // sound than a step, that rises as it goes, in grains.
+  function crunch(now, depth, pan) {
+    const time = ctx.currentTime, long = 0.25
+    // No two steps are quite alike.
+    const own = 0.85 + 0.3 * (((now * 0.618) % 1 + 1) % 1)
+    const sound = ctx.createBufferSource()
+    sound.buffer = buffer
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'bandpass'
+    filter.Q.value = 1.1
+    filter.frequency.setValueAtTime(1050 * own, time)
+    filter.frequency.exponentialRampToValueAtTime(2900 * own, time + 0.16)
+    // The grains of it give one after another.
+    const grains = ctx.createGain()
+    grains.gain.value = 0.58
+    const rattle = ctx.createOscillator()
+    rattle.type = 'sawtooth'
+    rattle.frequency.setValueAtTime(68 * own, time)
+    rattle.frequency.exponentialRampToValueAtTime(30, time + long)
+    const share = ctx.createGain()
+    share.gain.value = 0.42
+    rattle.connect(share).connect(grains.gain)
+    const gain = ctx.createGain()
+    gain.gain.setValueAtTime(0.0001, time)
+    gain.gain.exponentialRampToValueAtTime(0.3 * depth, time + 0.014)
+    gain.gain.exponentialRampToValueAtTime(0.15 * depth, time + 0.1)
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + long)
+    sound.connect(filter).connect(grains).connect(gain).connect(pan)
+    rattle.start(time)
+    rattle.stop(time + long + 0.02)
+    sound.start(time, (now * 0.00137) % 2, long + 0.02)
+    crunches++
   }
   function pause() {
     attempt++
@@ -139,7 +177,7 @@ export function soundscape(scene, options) {
     const { rain, wet: damp } = presets[weatherKind(options)]
     const windSpeed = airflow(now * 0.001, options.wind).strength
     if (pace >= 0.81 && now - lastStep > 174) {
-      tread(now, room ? 0 : damp)
+      tread(now, room ? 0 : damp, room ? 0 : snowy())
       pace %= 0.81
       lastStep = now
     }
@@ -177,6 +215,10 @@ export function soundscape(scene, options) {
     },
     get failed() {
       return unavailable
+    },
+    // How many steps have crunched in snow.
+    get crunches() {
+      return crunches
     },
   }
 }

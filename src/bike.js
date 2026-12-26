@@ -280,7 +280,10 @@ export function bicycle(bike, part, ball, box, stick, model) {
     }
   }
   let distance = 0, phase = 0, stride = 0
-  return (mode, p, ground, travel, lean, cam, obstacle, floor, heading, cart) => {
+  // Whoever draws tracks sets these. `trod(side, x, y, z, heading)` is told
+  // where a paw stood as it comes off the ground, and `rolled(x, y, z)`
+  // where the rear wheel of the bicycle is.
+  const drive = (mode, p, ground, travel, lean, cam, obstacle, floor, heading, cart) => {
     const walking = mode === 0
     bike.visible = walking || mode === 2
     if (!bike.visible) return
@@ -359,10 +362,20 @@ export function bicycle(bike, part, ball, box, stick, model) {
           : -1.04 - s * swing * (.48 + .23 * run)
         if (pose?.squeeze) arm.rotation.y = s * .45 * pose.squeeze * pose.hold
       }
+      const striding = !!travel && !pose
       for (const l of legs) {
-        const [offset, lift] = travel && !pose
+        const [offset, lift] = striding
           ? strideFoot(stride + (l.s < 0 ? .5 : 0), length, run)
           : [-.04, 0]
+        if (!striding) l.stood = null
+        else if (lift === 0) {
+          // A planted paw stays where it is as the body passes over it.
+          const along = l.hip[2] + offset, a = sin(heading), b = cos(heading)
+          l.stood = [p.x + l.hip[0] * b - along * a, floor, p.z + l.hip[0] * a + along * b, heading]
+        } else if (l.stood) {
+          drive.trod?.(l.s, ...l.stood)
+          l.stood = null
+        }
         const foot = [l.hip[0], drop + sink + .055 + lift, l.hip[2] + offset]
         if (pose?.kick !== undefined && l.s > 0) {
           const swung = kickFoot(l.hip, pose.kick, drop + sink + .055), share = pose.leg ?? 1
@@ -389,6 +402,7 @@ export function bicycle(bike, part, ball, box, stick, model) {
       if (!p.wheels.front.fall && !p.wheels.rear.fall) p.wheels = undefined
     }
     const y = (y1 + y2) * .5
+    if (travel) drive.rolled?.(p.x - a * axle, y2, p.z + b * axle)
     bike.position.set(p.x, y + 0.016, p.z)
     let grade = Math.atan2(y1 - y2, axle * 2)
     if (obstacle && p.firstPerson) {
@@ -422,6 +436,7 @@ export function bicycle(bike, part, ball, box, stick, model) {
       saddleView(p, cam, ground, obstacle, y, bike.rotation.x)
     } else bike.visible = !obstacle || chaseCamera(p,cam,ground,obstacle,y,false,true)
   }
+  return drive
 }
 function cameraReach(origin, y, angle, slope, limit, ground, obstacle) {
   const dx = -sin(angle), dz = cos(angle)

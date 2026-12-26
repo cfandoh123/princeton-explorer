@@ -39,6 +39,7 @@ export const winter = {
   full: 3, // inches that cover a lawn
   load: 4, // inches that load every roof and branch
   hold: 9, // days until the last of a fall has gone from the roofs
+  clears: [.82, .98], // how new the snow is as the walks and roads are cleared: done at the first, not begun at the second
   melt: .1, // inches lost in a day of deep winter
   settle: .05, // and this share of what lies as well
   thaw: [48, 70, 1.2], // 17 February to 11 March: the sun gains on the snow, to this many more inches a day
@@ -165,6 +166,17 @@ vec3 snowLit(vec3 lit){
   float bright=dot(lit,vec3(.2126,.7152,.0722));
   if(bright<=.66)return lit;
   return lit*(.66+.25*(1.-exp(-(bright-.66)/.25)))/bright;
+}
+// How open to the sky a spot is, where 'under' says how far it is beneath a
+// roof or a crown, and how much of the open ground there is under snow.
+// 'coarse' and 'patches' are the grain of the ground at two sizes. The
+// lawns ask these, and so does a track left in the snow.
+float snowOpen(vec4 patches,float under){
+  return 1.-smoothstep(.3,.7,under+.3*(patches.b-.5));
+}
+float snowDeep(vec4 coarse,vec4 patches,float open){
+  float drift=smoothstep(.28,.72,.6*coarse.a+.4*patches.a);
+  return smoothstep(drift-.14,drift+.05,snowLying*1.1)*open;
 }
 `
 export function snowUniforms(shader) {

@@ -20,6 +20,9 @@ import { soundtrack } from './music'
 import * as T from 'three'
 import { atmosphere, skyOptions } from './sky'
 import { weatherSystem } from './weather'
+import { groundCover } from './planting'
+import { isStreet } from './streets'
+import { snowTracks, underfoot } from './tracks'
 import { soundscape } from './soundscape'
 import { weatherPanel, weatherSummary } from './weatherPanel'
 import { presets as weathers, selectWeather, weatherKind } from './conditions'
@@ -182,7 +185,16 @@ const updateWalkers = walkers(scene, data, ground, wet, buildingAt, footways)
 prepare(viewShaders(scene.children.slice(crowdStart)))
 const cull = ranges(scene, updateWalkers.draw)
 const weather = weatherSystem(scene, ground, buildingAt, skyOptions)
-const ambient = soundscape(scene, skyOptions)
+// What a foot finds at a spot: a lawn or hard ground, or nothing that snow
+// lies on, which is water, a building or a room indoors.
+const cover = groundCover(data, isStreet)
+const footing = (x, z) => {
+  if (rooms?.inside || buildingAt(x, z)) return null
+  const kind = cover(x, z)
+  return kind === 'water' ? null : kind
+}
+const tracks = snowTracks(scene, ground, footing)
+const ambient = soundscape(scene, skyOptions, () => underfoot(footing(p.x, p.z), snow.lying.value, snow.fresh.value))
 const updateSky = atmosphere(scene, sun, sky, stars, renderer, shadows),
   bike = new T.Scene(),
   avatar = avatars(cam, scene, bike),
@@ -191,9 +203,12 @@ const updateSky = atmosphere(scene, sun, sky, stars, renderer, shadows),
   route = tour(named)
 prepare(viewShaders(scene.children.slice(sceneStart)))
 if (!lightweight(graphics.level)) prepareRiderShadow(renderer, bike)
+avatar.leave(tracks.source())
 let low, renderWidth, renderHeight
 // The signature of the last painted frame. Clear it to force a repaint.
 let drawn
+// The campus's time when the tracks in the snow were last aged.
+let trackedMs
 function resize() {
   const width = Math.max(1, innerWidth)
   const height = Math.max(1, innerHeight)
@@ -1090,6 +1105,9 @@ function frame(now) {
   const sunlight = solar(ms)
   nightLight.value = 1 - T.MathUtils.smoothstep(sunlight.elevation, -5, 5)
   setSeason(ms)
+  // Tracks in the snow fill or soften as the campus's own time passes.
+  if (tracks.update((ms - (trackedMs ?? ms)) / 1000, !!weathers[weatherKind(skyOptions)].snowfall)) drawn = null
+  trackedMs = ms
   tellTime(sunlight)
   // The horizontal camera right axis stays defined even looking vertically.
   cam.updateMatrixWorld()
@@ -1206,7 +1224,7 @@ async function enableRooms() {
   const site = (key) => rooms.rooms.find((item) => item.key === key)
   social = together({
     server: roomHost,
-    rooms, scene, cam, ground, p, avatar,
+    rooms, scene, cam, ground, p, avatar, tracks,
     sight: blocked,
     environment: roomEnvironment,
     mode: () => mode,
@@ -1249,7 +1267,7 @@ if (!dialog.open && new URLSearchParams(location.search).get('photo') === '1') p
 frame(last)
 startup = performance.now()
 // A page test or a console can read where the visitor is and what was built.
-window.explorer = { p, census: ground.census, get mode() { return mode }, rooms, games: play, court, kicker, get social() { return social }, shadows, surfaces, season, snow, weather, ground }
+window.explorer = { p, census: ground.census, get mode() { return mode }, rooms, games: play, court, kicker, get social() { return social }, shadows, surfaces, season, snow, weather, tracks, sound: ambient, ground }
 $('#loading').remove()
 if (import.meta.env.PROD && !localRooms) saveCampus()
 if (roomReady) roomReady.then(async (available) => {
