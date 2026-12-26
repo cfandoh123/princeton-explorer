@@ -85,38 +85,6 @@ export function bonfireDrop(s, x, goal = tiers) {
   return exact ? 'perfect' : 'placed'
 }
 
-// ---- Field goal at the stadium -------------------------------------------
-// The crossbar is ten feet up and the uprights are eighteen and a half feet apart.
-export const posts = { bar: 3.05, wide: 5.64 }
-// A marker that runs up a bar and back, once a second each way.
-export const backAndForth = (t) => 1 - Math.abs(1 - (t % 2))
-export const kicks = [25, 35, 45]
-// aim runs from -1 (far left) to 1, power from 0 to 1, wind in metres per
-// second squared across the field. Too much leg hooks the ball.
-export function kick(aim, power, yards, wind = 0) {
-  const distance = yards * .9144, speed = 17 + 12 * power, loft = .63
-  const hook = power > .86 ? (power - .86) * 1.5 * (aim >= 0 ? 1 : -1) : 0
-  const angle = aim * .17 + hook
-  const forward = speed * Math.cos(loft) * Math.cos(angle), up = speed * Math.sin(loft)
-  const time = distance / forward
-  const at = (t) => ({
-    forward: forward * t,
-    height: Math.max(0, up * t - 4.905 * t * t),
-    across: speed * Math.cos(loft) * Math.sin(angle) * t + .5 * wind * t * t,
-  })
-  // A ball that lands first never reaches the posts.
-  const landed = up / 4.905
-  const end = at(Math.min(time, landed))
-  const short = time > landed || end.height < posts.bar + .15
-  const wide = Math.abs(end.across) > posts.wide / 2 - .1
-  return {
-    good: !short && !wide,
-    call: short ? 'Short' : wide ? (end.across < 0 ? 'Wide left' : 'Wide right') : 'Good!',
-    time: Math.min(time, landed),
-    at,
-  }
-}
-
 // ---- Tiger trail: eight clues across the campus --------------------------
 // Each clue leads to a building on the map. Arriving on the ground within
 // reach of its walls finds it.

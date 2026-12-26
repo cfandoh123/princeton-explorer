@@ -62,12 +62,14 @@ Press **G** for the list.
 | Basketball | The Pit, behind Dillon Gym | Ten shots from the free-throw line or from three |
 | Crew sprint | Lake Carnegie | Pull on the catch for 200 metres |
 | Bonfire | Cannon Green | Stack ten tiers and light it |
-| Field goal | Princeton Stadium | Three kicks, each from further out |
+| Field goal | Powers Field, in Princeton Stadium | Five kicks from further and further out, or as far as you can |
 | Tiger trail | Across the campus | Eight clues, eight buildings |
 
 Basketball is played on the Outdoor Court itself: the game takes your tiger there. Hold the Space bar, or the Shoot button, while the bar fills, and let go in the green. Too soon and the shot is short; too late and it is long. Esc ends the game.
 
-The next three are played with the Space bar or a tap. The Tiger trail sends you to each building on foot or by bike; flying over one does not count.
+The field goal is kicked on Powers Field, at the north posts, and your tiger does the kicking. A line sweeps across the goal: press the Space bar, or the button, to stop it where the ball should go. Then hold for power and let go in the green. Too little and the kick is short; into the red and it pulls left. The arrow shows the wind, so aim into it. Five kicks runs from 22 yards out to 52. Go long starts at 25 and moves back five yards after every good kick, until the third miss.
+
+The crew sprint and the bonfire are played with the Space bar or a tap. The Tiger trail sends you to each building on foot or by bike; flying over one does not count.
 
 Basketball, the bonfire and the field goal are also offered when you walk onto the court, Cannon Green or into the stadium. The sprint can be started inside the boathouse.
 

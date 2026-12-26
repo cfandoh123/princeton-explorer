@@ -41,11 +41,15 @@ test('rooms can be entered from the map and the games open', async ({ page }) =>
   // Five games, each with a way to start it.
   await page.keyboard.press('KeyG')
   await expect(page.locator('dialog [data-game]')).toHaveCount(5)
-  for (const key of ['crew', 'bonfire', 'kick', 'trail']) {
+  for (const key of ['crew', 'bonfire', 'trail']) {
     await page.evaluate(() => window.explorer.games.browse())
     await page.locator(`dialog [data-game="${key}"]`).click()
     await expect(page.locator('#gameAct')).toBeVisible()
   }
+  // The field goal offers five kicks, or kicking for distance.
+  await page.evaluate(() => window.explorer.games.browse())
+  await page.locator('dialog [data-game="kick"]').click()
+  await expect(page.locator('dialog [data-round]')).toHaveCount(2)
   // Basketball offers the free-throw line and the three-point line.
   await page.evaluate(() => window.explorer.games.browse())
   await page.locator('dialog [data-game="hoops"]').click()

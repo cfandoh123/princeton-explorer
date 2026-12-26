@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
-import { cornersOf, fountains, landmarks, rounds, sculpture, special } from '../src/landmarks'
+import { cornersOf, fountains, landmarks, rounds, sculpture, seating, special } from '../src/landmarks'
 
 const campus = JSON.parse(readFileSync(new URL('../public/data/princeton/campus.json', import.meta.url)))
 const mapped = (id) => structuredClone(campus.buildings.find((b) => b.id === id))
@@ -61,6 +61,37 @@ test('the stadium seats fall from the surveyed rim to the field', () => {
   const wall = campus.buildings.find((other) => other.kind === 'stadium wall')
   expect(wall.h).toBeGreaterThan(17)
   expect(wall.h).toBeLessThan(23)
+})
+
+test('the stadium seats give a height to whatever comes down on them', () => {
+  const o = mapped('r8706483'), stands = seating(o, () => 35)
+  const field = o.holes[0], cx = field.reduce((sum, [x]) => sum + x, 0) / field.length, cz = field.reduce((sum, [, z]) => sum + z, 0) / field.length
+  // Nothing on the field, and nothing beyond the walls.
+  expect(stands.at(cx, cz)).toBe(undefined)
+  expect(stands.at(cx + 12, cz - 20)).toBe(undefined)
+  expect(stands.at(cx + 400, cz)).toBe(undefined)
+  expect(stands.at(cx, cz - 400)).toBe(undefined)
+  // Along a ray behind the north goal the seats start at the front wall and
+  // climb, step by step, to the rim.
+  const north = stands.rays.filter((ray) => ray.dz < -.9 && ray.rim > 8)
+  expect(north.length).toBeGreaterThan(10)
+  for (const ray of [north[0], north[north.length >> 1], north.at(-1)]) {
+    const heights = []
+    for (let share = .01; share < 1; share += .02) {
+      const [x, , z] = stands.point(ray, share, 0)
+      heights.push(stands.at(x, z))
+    }
+    expect(heights.every(Number.isFinite)).toBe(true)
+    expect(heights[0]).toBeCloseTo(stands.level(ray, 1), 1)
+    expect(heights[0]).toBeGreaterThan(35 + 1.2)
+    expect(heights.at(-1)).toBeCloseTo(35 + ray.rim, 1)
+    for (let i = 1; i < heights.length; i++) expect(heights[i]).toBeGreaterThanOrEqual(heights[i - 1] - 1e-9)
+    // Sixteen treads, so the heights along the ray take sixteen values.
+    expect(new Set(heights.map((y) => y.toFixed(3))).size).toBe(stands.tiers)
+    // Just short of the seats there is the field, and just past them nothing.
+    expect(stands.at(...stands.point(ray, -.02, 0).filter((v, i) => i !== 1))).toBe(undefined)
+    expect(stands.at(...stands.point(ray, 1.02, 0).filter((v, i) => i !== 1))).toBe(undefined)
+  }
 })
 
 test('a building with no landmark draws as its family says', () => {

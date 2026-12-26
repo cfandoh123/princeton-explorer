@@ -5,7 +5,7 @@ import {
   standFor, stands,
 } from '../src/games/hoops'
 import {
-  bonfireDrop, bonfireStart, course, crewPhase, crewPull, crewStart, crewStep, kick, kicks, posts, split, stroke, swing,
+  bonfireDrop, bonfireStart, course, crewPhase, crewPull, crewStart, crewStep, split, stroke, swing,
   tiers, trail, trailRead,
 } from '../src/games/rules'
 
@@ -240,24 +240,6 @@ test('the bonfire is lit by ten tiers and lost by one that misses the stack', ()
   expect(t.done).toBe(true)
   expect(t.lit).toBe(false)
   for (let time = 0; time < 20; time += .1) expect(Math.abs(swing(time, 4))).toBeLessThanOrEqual(1.35)
-})
-
-test('a straight kick with enough leg is good from every mark, and the misses are called', () => {
-  for (const yards of kicks) {
-    const result = kick(0, .7, yards)
-    expect(result.good, yards + ' yards').toBe(true)
-    expect(result.call).toBe('Good!')
-    const end = result.at(result.time)
-    expect(end.height).toBeGreaterThan(posts.bar)
-    expect(end.forward).toBeCloseTo(yards * .9144, 3)
-  }
-  expect(kick(0, 0, 45).call).toBe('Short')
-  expect(kick(-1, .7, 35).call).toBe('Wide left')
-  expect(kick(1, .7, 35).call).toBe('Wide right')
-  // The wind carries a straight ball outside the upright.
-  expect(kick(0, .7, 45, 2.4).call).toBe('Wide right')
-  // Too much leg hooks it.
-  expect(kick(.3, 1, 45).good).toBe(false)
 })
 
 test('every clue on the trail leads to a building on the map', () => {

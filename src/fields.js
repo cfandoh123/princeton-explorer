@@ -27,6 +27,7 @@
 // and its carpet is drawn wider than the map has it to leave the room the
 // photograph shows beside the pitch.
 import * as T from 'three'
+import { posts } from './games/kicking'
 
 const feet = .3048, yard = .9144, inch = .0254
 
@@ -141,7 +142,23 @@ function place(name, [x, z], turn, outline) {
 
 // Football: the field of play is 100 yards, with an end zone of ten at each
 // end, and 160 feet wide.
-const gridiron = { half: 80 * feet, goal: 50 * yard, end: 60 * yard }
+export const gridiron = { half: 80 * feet, goal: 50 * yard, end: 60 * yard }
+// A goal's own axes, for the game that is played at it: from the turf under
+// the middle of its crossbar, x to the right of a kicker who faces it, y up
+// and z out into the field. `side` is -1 for the north goal and 1 for the
+// south one.
+export function goalFrame(site, side, a0 = 0) {
+  const place = (x, z) => [a0 - side * x, side * (gridiron.end - z)]
+  return {
+    point: (x, z) => site.point(...place(x, z)),
+    at: (x, y, z) => site.at(...place(x, z), y),
+    floor: (x, z) => site.height(...place(x, z)),
+    coordinates(x, z) {
+      const [a, b] = site.coordinates(x, z)
+      return [side * (a0 - a), gridiron.end - side * b]
+    },
+  }
+}
 
 // Powers Field lies in the opening of the stadium's stands, which the map
 // gives. Its carpet runs to their foot.
@@ -510,8 +527,8 @@ function powersField(layers, decor, fixtures) {
 // A yellow goal: one post behind the end line, an arm that reaches forward
 // to a crossbar ten feet up, and two uprights 18 feet 6 inches apart.
 function goalpost(batch, site, a0, side) {
-  const { end } = gridiron, bar = 10 * feet, wide = 18.5 * feet / 2, top = bar + 30 * feet
-  const set = 2, [fx, fy, fz] = site.at(a0, side * (end + set))
+  const { end } = gridiron, { bar, set } = posts, wide = posts.wide / 2, top = bar + posts.tall
+  const [fx, fy, fz] = site.at(a0, side * (end + set))
   const at = (a, b, up) => {
     const [x, y, z] = site.at(a0 + a, side * (end + b))
     return [x, y + up, z]

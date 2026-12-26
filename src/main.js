@@ -38,6 +38,8 @@ import { interiors } from './interiors'
 import { gap } from './rooms/sites'
 import { gamesUI } from './games/play'
 import { shootout } from './games/shootout'
+import { placekick } from './games/placekick'
+import { seating } from './landmarks'
 import { bridgePlace } from './bridge'
 import { fieldPlaces } from './fields'
 import { roomServer, waitForRooms } from './together/availability'
@@ -329,6 +331,7 @@ function settle(fits) {
 function setMode(m) {
   if (rooms?.inside) rooms.leave()
   court?.stop()
+  kicker?.stop()
   graphics.reset(performance.now())
   p.fall = undefined
   p.wheels = undefined
@@ -378,7 +381,7 @@ function overview() {
 // Fly to a place and look at it from the south.
 // The tour stop the player is at, and where they arrived. The stop's card
 // stays up until they have moved away from that spot.
-let touring = null, arrived = [0, 0], rooms, court
+let touring = null, arrived = [0, 0], rooms, court, kicker
 function visit(target) {
   dialog.close()
   reset()
@@ -666,8 +669,9 @@ rooms = interiors(data, {
     else play.intro(item.game)
   },
 })
-// Basketball is played out on the court, with the tiger and the campus's own camera.
-court = shootout({
+// Two games are played out on the campus itself, with the tiger and the
+// campus's own camera: basketball on the court, and field goals on Powers Field.
+const onCampus = {
   scene, p, tiger: bike,
   // The ball is heard when the campus's sounds are switched on.
   sound: () => ambient.active,
@@ -685,8 +689,19 @@ court = shootout({
     reset()
     drawn = null
   },
+}
+court = shootout(onCampus)
+// A kicked ball comes down on the turf, or on the seats of the stadium.
+const bowl = data.buildings.find((b) => b.name === 'Princeton Stadium' && b.rim && b.holes?.length)
+const seats = bowl && seating(bowl, ground)
+kicker = placekick({
+  ...onCampus,
+  surface: (x, z) => Math.max(ground(x, z), seats?.at(x, z) ?? -Infinity),
+  night: () => nightLight.value,
 })
-const play = gamesUI({ gap, buildings: data.buildings, court })
+// The one of them that is being played, if either is.
+const staged = () => (court.active ? court : kicker.active ? kicker : null)
+const play = gamesUI({ gap, buildings: data.buildings, court, kicker })
 $('#games').onclick = play.browse
 for (const item of named) item.rooms = rooms.sites.find((site) => site.name === item.name)?.rooms.length
 visit.enter = (item) => {
@@ -741,15 +756,18 @@ canvas.addEventListener(
 onblur = () => {
   reset()
   court.cancel()
+  kicker.cancel()
 }
 onkeydown = (e) => {
   if (dialog.open) return
-  // On the court the only keys are the one that shoots and the one that ends the game.
-  if (court.active) {
+  // In a game on the campus the only keys are the one that shoots or kicks
+  // and the one that ends the game.
+  const game = staged()
+  if (game) {
     if (e.code === 'Space' || e.code === 'Enter') {
       e.preventDefault()
-      if (!e.repeat) court.hold(true)
-    } else if (e.code === 'Escape') court.stop()
+      if (!e.repeat) game.hold(true)
+    } else if (e.code === 'Escape') game.stop()
     return
   }
   if (!e.repeat && e.code === 'KeyP') {
@@ -780,7 +798,7 @@ onkeydown = (e) => {
 }
 onkeyup = (e) => {
   if (e.code === 'Space' && !dialog.open) e.preventDefault()
-  if (court.active && (e.code === 'Space' || e.code === 'Enter')) court.hold(false)
+  if (e.code === 'Space' || e.code === 'Enter') staged()?.hold(false)
   keys[e.code] = false
 }
 let drag = 0, looking = false, holdUntil = 0
@@ -798,7 +816,7 @@ const cancelLook = dragControl(canvas, (event, dx, dy) => {
   looking = false
   if (event?.type !== 'pointerup' || drag >= 4) return
   if (photo) return photoMode(false)
-  if (court.active) return
+  if (staged()) return
   if (event.pointerType === 'mouse' && !document.pointerLockElement)
     canvas.requestPointerLock?.()?.catch(() => {})
 })
@@ -919,15 +937,16 @@ function frame(now) {
   }
   social?.prepare()
   const fast = keys.ShiftLeft || sprinting
-  // A game on the court places the tiger and the camera itself.
-  const shooting = court.active && !rooms.inside
+  // A game on the court or the field places the tiger and the camera itself.
+  const game = rooms.inside ? null : staged()
+  const shooting = !!game
   let step = dt * (mode === 1 ? 22 : 5) * (fast ? 2 : 1)
   let f = shooting ? 0 : axis('KeyW', 'KeyS') + touch[1],
     s = shooting ? 0 : axis('KeyD', 'KeyA') + touch[0]
   p.frameTime = dt
   p.firstPerson = !shooting && firstPerson()
   if (!photo) {
-    const target = shooting ? court.fov(cam.aspect) : fieldOfView(mode, cam.aspect, p.firstPerson)
+    const target = game ? game.fov(cam.aspect) : fieldOfView(mode, cam.aspect, p.firstPerson)
     if (target !== cam.fov) {
       cam.fov = Math.abs(target - cam.fov) < .025 ? target : T.MathUtils.damp(cam.fov, target, 10, dt)
       cam.updateProjectionMatrix()
@@ -993,7 +1012,7 @@ function frame(now) {
     p.alt = eye - terrain
   }
   let bikeBlockedStep = false
-  if (shooting) court.step(dt)
+  if (game) game.step(dt)
   else if (mode === 2) {
     const turn = p.yaw - oldYaw
     p.yaw = oldYaw
@@ -1045,7 +1064,7 @@ function frame(now) {
   const starGuide = mode === 1 && p.pitch > .2 && nightLight.value > .7 &&
     (skyOptions.lines || skyOptions.names || skyOptions.planets)
   avatar(mode, now, bank, cam.aspect, p, ground, travel, blocked, photo || starGuide, null, walk)
-  if (shooting) court.view(cam, dt)
+  if (game) game.view(cam, dt)
   social?.tick(now, floor, dt)
   if (!social?.connected) ms = syncClock && speed === 1 ? Date.now() : ms + delta * 1000 * speed
   if (minute !== Math.floor(ms / 60000)) {
@@ -1225,7 +1244,7 @@ if (!dialog.open && new URLSearchParams(location.search).get('photo') === '1') p
 frame(last)
 startup = performance.now()
 // A page test or a console can read where the visitor is and what was built.
-window.explorer = { p, census: ground.census, get mode() { return mode }, rooms, games: play, court, get social() { return social }, shadows, surfaces, season, ground }
+window.explorer = { p, census: ground.census, get mode() { return mode }, rooms, games: play, court, kicker, get social() { return social }, shadows, surfaces, season, ground }
 $('#loading').remove()
 if (import.meta.env.PROD && !localRooms) saveCampus()
 if (roomReady) roomReady.then(async (available) => {

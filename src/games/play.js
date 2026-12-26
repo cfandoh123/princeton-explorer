@@ -1,10 +1,10 @@
 import { $, modal, dialog, icon } from '../ui'
 import './games.css'
 import { rounds } from './hoops'
+import { rounds as kicking } from './kicking'
 import { best as record, store } from './scores'
 import {
-  backAndForth, bonfireDrop, bonfireStart, course, crewPhase, crewPull, crewStart, crewStep, kick, kicks, posts, split, swing,
-  tiers, trail, trailRead,
+  bonfireDrop, bonfireStart, course, crewPhase, crewPull, crewStart, crewStep, split, swing, tiers, trail, trailRead,
 } from './rules'
 
 // The five games, in the order of the list. Each note is a sentence about
@@ -16,8 +16,8 @@ export const games = [
     note: 'Lake Carnegie was made for rowing. Andrew Carnegie paid for it, and it opened in December 1906.' },
   { key: 'bonfire', title: 'Bonfire', where: 'Cannon Green', goal: 'Stack ten tiers and light it',
     note: 'When the football team beats both Harvard and Yale in one season, a bonfire is built on Cannon Green.' },
-  { key: 'kick', title: 'Field goal', where: 'Princeton Stadium', goal: 'Three kicks, each from further out',
-    note: 'Princeton Stadium opened in 1998 on the ground where Palmer Stadium had stood.' },
+  { key: 'kick', title: 'Field goal', where: 'Powers Field, in Princeton Stadium', goal: 'Five kicks from further and further out, or as far as you can',
+    note: 'Princeton Stadium opened in 1998 on the ground where Palmer Stadium had stood. The Tigers play on Powers Field.' },
   { key: 'trail', title: 'Tiger trail', where: 'Across the campus', goal: 'Eight clues, eight buildings',
     note: 'A walk from the front of the campus down to the lake.' },
 ]
@@ -27,7 +27,7 @@ const clockTime = (seconds) => Math.floor(seconds / 60) + ':' + (seconds % 60).t
 // Where on the campus two of the games are offered to someone walking by.
 const green = [-270, -246]
 
-export function gamesUI({ gap, buildings, announce, court }) {
+export function gamesUI({ gap, buildings, announce, court, kicker }) {
   let frame, stopGame, found = 0, walking = false
   const stadium = buildings.find((b) => b.campus && b.name === 'Princeton Stadium')
   const targets = trail.map((stop) => buildings.filter((b) => b.campus && b.name === stop.at))
@@ -261,85 +261,24 @@ export function gamesUI({ gap, buildings, announce, court }) {
   }
 
   // ---- Field goal ----
+  // Played out on Powers Field, not in this window: choose a round, and
+  // the tiger is taken to the ball.
   function fieldGoal(game) {
-    let n = 0, makes = 0, phase = 'aim', clock = 0, aim = 0, power = 0, wind = 0, shot, call = ''
-    const gust = () => +(((Math.random() * 2 - 1) * 1.6).toFixed(1))
-    wind = gust()
-    const sweep = (t) => Math.sin(t * 2.6)
-    const view = stage(game, '<div class="aim"><b></b></div><div class="meter kick"><b></b></div>', () => {
-      if (phase === 'aim') {
-        aim = sweep(clock)
-        phase = 'power'
-        clock = 0
-      } else if (phase === 'power') {
-        power = backAndForth(clock * 1.25)
-        shot = kick(aim, power, kicks[n], wind)
-        phase = 'flight'
-        clock = 0
-      } else if (phase === 'done') {
-        n = makes = 0
-        phase = 'aim'
-        clock = 0
-        call = ''
-        wind = gust()
+    stop()
+    const list = Object.entries(kicking).map(([kind, round]) => {
+      const before = Number(store('kick.' + kind))
+      return `<button class="game" data-round="${kind}"><span><b>${round.title}</b><small>${round.blurb}` +
+        (before ? ' · best ' + before + (kind === 'long' ? ' yards' : ' of ' + round.kicks.length) : '') + `</small></span>${icon('arrow')}</button>`
+    }).join('')
+    modal(game.title, `<p>${game.note}</p><p>A line runs across the goal: stop it where the ball should go. Then hold the button while the bar fills, and let go in the green. The wind moves the ball, and too much leg pulls it left.</p>
+      ${list}<p class="hint">Press the button, or the Space bar. Esc ends the game.</p>`, 'games')
+    dialog.querySelectorAll('[data-round]').forEach((el) => {
+      el.onclick = () => {
+        dialog.close()
+        kicker?.start(el.dataset.round)
       }
-    }, (c, dt) => {
-      clock += dt
-      if (phase === 'flight' && clock > shot.time + 1.1) {
-        if (shot.good) makes++
-        call = shot.call
-        n++
-        phase = n === kicks.length ? 'done' : 'aim'
-        clock = 0
-        if (phase === 'done') call = shot.call + ' ' + makes + ' of ' + kicks.length + '.' + best('kick', makes)
-        else wind = gust()
-      }
-      $('.aim b').style.left = ((phase === 'aim' ? sweep(clock) : aim) + 1) * 50 + '%'
-      $('.meter.kick b').style.left = (phase === 'power' ? backAndForth(clock * 1.25) : phase === 'aim' ? 0 : power) * 100 + '%'
-      const yards = kicks[Math.min(n, kicks.length - 1)]
-      view.status(phase === 'done' ? call : yards + ' yards · wind ' + (wind ? (wind > 0 ? '→ ' : '← ') + Math.abs(wind).toFixed(1) : 'calm') +
-        (phase === 'flight' && clock > shot.time ? ' · ' + shot.call : call && phase === 'aim' ? ' · ' + call : ''))
-      view.label(phase === 'done' ? 'Kick again' : phase === 'aim' ? 'Set the aim' : phase === 'power' ? 'Kick' : '…')
-      // The field from behind the kicker.
-      const far = yards * .9144, focal = 215, eye = 1.6, back = 7, horizon = 112
-      const px = (across, depth) => 180 + across * focal / (depth + back)
-      const py = (height, depth) => horizon + (eye - height) * focal / (depth + back)
-      c.fillStyle = '#7fb2d8'
-      c.fillRect(0, 0, 360, horizon)
-      c.fillStyle = '#5a6672'
-      c.fillRect(0, horizon - 26, 360, 26)
-      c.fillStyle = '#e77500'
-      for (let i = 0; i < 360; i += 12) c.fillRect(i, horizon - 22 + (i % 24 ? 0 : 6), 8, 3)
-      c.fillStyle = '#2f7d3a'
-      c.fillRect(0, horizon, 360, 220 - horizon)
-      c.strokeStyle = '#ffffff99'
-      c.lineWidth = 1
-      for (let d = 4.572; d < far + 10; d += 4.572) {
-        c.beginPath()
-        c.moveTo(px(-24, d), py(0, d))
-        c.lineTo(px(24, d), py(0, d))
-        c.stroke()
-      }
-      // The posts.
-      c.strokeStyle = '#ffe14a'
-      c.lineWidth = Math.max(1.5, 60 / (far + back))
-      c.beginPath()
-      c.moveTo(px(0, far), py(0, far))
-      c.lineTo(px(0, far), py(posts.bar, far))
-      c.moveTo(px(-posts.wide / 2, far), py(posts.bar, far))
-      c.lineTo(px(posts.wide / 2, far), py(posts.bar, far))
-      for (const s of [-1, 1]) {
-        c.moveTo(px(s * posts.wide / 2, far), py(posts.bar, far))
-        c.lineTo(px(s * posts.wide / 2, far), py(posts.bar + 9, far))
-      }
-      c.stroke()
-      const ball = phase === 'flight' ? shot.at(Math.min(clock, shot.time)) : { forward: 0, height: 0, across: 0 }
-      const size = Math.max(1.6, .16 * focal / (ball.forward + back))
-      c.fillStyle = '#6b3a1c'
-      c.beginPath()
-      c.ellipse(px(ball.across, ball.forward), py(ball.height + .14, ball.forward), size * .7, size, 0, 0, 7)
-      c.fill()
     })
+    dialog.querySelector('[data-round]').focus({ preventScroll: true })
   }
 
   // ---- Tiger trail ----
@@ -415,10 +354,10 @@ export function gamesUI({ gap, buildings, announce, court }) {
     if (!game) return
     if (key === 'trail') return trailCard(game)
     if (key === 'hoops') return hoops(game)
+    if (key === 'kick') return fieldGoal(game)
     const how = {
       crew: 'Pull each time the marker crosses the middle. Good strokes in a row build speed.',
       bonfire: 'Set each swinging tier down on the one below. What overhangs is lost.',
-      kick: 'Stop the aim, then stop the power in the orange band. Mind the wind, and do not overhit.',
     }[key]
     modal(game.title, `<p>${game.note}</p><p>${how}</p><p class="hint">Tap the button, or press Space.</p>
       <button id="gameAct" class="primary">Play</button>`, 'games')
@@ -438,7 +377,7 @@ export function gamesUI({ gap, buildings, announce, court }) {
       if (!onFoot) return
       if (court?.near(x, z)) return ['Shoot some hoops', () => intro('hoops')]
       if (Math.hypot(x - green[0], z - green[1]) < 9) return ['Build the bonfire', () => intro('bonfire')]
-      if (stadium && gap(stadium.p, x, z) < 7) return ['Kick a field goal', () => intro('kick')]
+      if (kicker?.near(x, z) || (stadium && gap(stadium.p, x, z) < 7)) return ['Kick a field goal', () => intro('kick')]
     },
     // Follow the trail: arriving on the ground at the building of the clue finds it.
     arrive(x, z, grounded) {

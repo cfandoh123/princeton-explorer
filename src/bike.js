@@ -38,6 +38,15 @@ function strideFoot(phase, length, run) {
   const lift = sin(t) * (.14 + run * (.22 + .09 * Math.sign(d) * cos(t)))
   return [Math.sign(d) * reach, lift]
 }
+// Where the paw of a kicking leg is, swung from the hip: drawn back and
+// bent at -1, straight and low at the ball at 0, and through to the height
+// of the hip at 1. `floor` is the least height a paw can be at.
+export function kickFoot(hip, swing, floor) {
+  const back = Math.max(0, -swing), through = Math.max(0, swing)
+  const angle = .21 - 1.17 * back + 1.27 * through
+  const reach = .86 - .24 * back + .02 * through
+  return [hip[0], Math.max(floor, hip[1] - reach * cos(angle)), hip[2] - reach * sin(angle)]
+}
 // Ease along the shortest arc after a manual look, even after several spins.
 export function followOrbit(angle, dt) {
   const next = Math.atan2(sin(angle), cos(angle)) * Math.exp(-6 * dt)
@@ -331,20 +340,22 @@ export function bicycle(bike, part, ball, box, stick, model) {
       // A lift holds the tiger still. It squats over planted feet and
       // swings both arms from the shoulder to a palm height above the ground.
       // With `squeeze` the paws come together, as round a ball, and `hop`
-      // takes the whole body that far off the floor.
+      // takes the whole body that far off the floor. `kick` swings the
+      // right leg, as much as `leg` says, `sway` swings one arm forward and
+      // the other back, and `lean` tips the body back.
       const pose = p.lift
       const swing = travel && !pose ? -sin(2 * PI * stride) : 0
       const drop = T.MathUtils.lerp(.11 + .095 * swing ** 2, .201 - .052 * swing ** 2, run)
       const sink = pose ? .46 * pose.crouch : 0
       bike.position.set(p.x, floor - drop - sink + (pose?.hop ?? 0), p.z)
-      bike.rotation.set(0, -heading, 0, 'YXZ')
+      bike.rotation.set(pose?.lean ?? 0, -heading, 0, 'YXZ')
       // Turned inwards, an arm reaches a little further and hangs a little steeper.
       const [span, rest] = pose?.squeeze ? [.53, .432] : [.515, .445]
       const raised = pose ? Math.asin(T.MathUtils.clamp(
         (pose.hands + drop + sink - 1.382) / span, -1, 1)) + rest : 0
       for (const {arm,s} of arms) {
         arm.rotation.x = pose
-          ? T.MathUtils.lerp(-1.04, raised + (pose.brush ? s * .1 : 0), pose.hold)
+          ? T.MathUtils.lerp(-1.04, raised + (pose.brush ? s * .1 : 0), pose.hold) + s * (pose.sway ?? 0)
           : -1.04 - s * swing * (.48 + .23 * run)
         if (pose?.squeeze) arm.rotation.y = s * .45 * pose.squeeze * pose.hold
       }
@@ -353,6 +364,10 @@ export function bicycle(bike, part, ball, box, stick, model) {
           ? strideFoot(stride + (l.s < 0 ? .5 : 0), length, run)
           : [-.04, 0]
         const foot = [l.hip[0], drop + sink + .055 + lift, l.hip[2] + offset]
+        if (pose?.kick !== undefined && l.s > 0) {
+          const swung = kickFoot(l.hip, pose.kick, drop + sink + .055), share = pose.leg ?? 1
+          for (const k of [1, 2]) foot[k] += (swung[k] - foot[k]) * share
+        }
         const joint = knee(l.hip, foot)
         l.pose(joint, foot, .115)
         l.foot.position.set(...foot)

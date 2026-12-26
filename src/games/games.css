@@ -23,44 +23,23 @@ body.gaming dialog {
   user-select: none;
   -webkit-user-select: none;
 }
-/* Where to stop the aim: the middle of the bar is straight down the field. */
-.aim,
+/* When to pull: the marker crosses the middle of the bar on the catch. */
 .catch {
   position: relative;
   height: 12px;
   margin: 14px 0;
   border-radius: 7px;
-  background: linear-gradient(90deg, #e1e7e8 44%, #ff7028 44% 56%, #e1e7e8 56%);
-}
-.catch {
   background: linear-gradient(90deg, #ffffff29 36%, #ff762b 36% 64%, #ffffff29 64%);
 }
-.aim b,
 .catch i {
   position: absolute;
-  top: -5px;
-  width: 5px;
-  height: 22px;
-  margin-left: -3px;
-  border: 1px solid #fff;
-  background: #10253c;
-}
-.catch i {
   width: 16px;
   height: 16px;
   top: -2px;
   margin-left: -8px;
   border-radius: 50%;
   background: #fff;
-  border: 0;
   box-shadow: 0 0 0 2px #1325328a;
-}
-.meter b {
-  margin-left: -3px;
-}
-/* The band a kick wants is lower than a free throw's, and overhitting hooks. */
-.meter.kick {
-  background: linear-gradient(90deg, #e1e7e8 45%, #ff7028 45% 86%, #c9433a 86%);
 }
 .clue {
   font-size: 17px;
@@ -108,26 +87,26 @@ ol.found {
   }
 }
 
-/* ---- Basketball on the Outdoor Court ---- */
-/* The game is played in the campus view, so clear the rest of the screen. */
+/* ---- Basketball on the Outdoor Court, and field goals on Powers Field ---- */
+/* These games are played in the campus view, so clear the rest of the screen. */
 .shooting #hud > :is(#modes, #actions, #tools, #mini, #touch, #compass, #labels, #card, #interact, #talk, #trail, #brand) {
   display: none !important;
 }
-#hud > #court {
+#hud > :is(#court, #kicks) {
   inset: 0;
   display: block;
   pointer-events: none;
 }
-#hud > #court[hidden] {
+#hud > :is(#court, #kicks)[hidden] {
   display: none;
 }
-#court > * {
+:is(#court, #kicks) > * {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
   pointer-events: auto;
 }
-#court .tally {
+:is(#court, #kicks) .tally {
   top: max(var(--edge), env(safe-area-inset-top));
   display: flex;
   align-items: center;
@@ -135,48 +114,48 @@ ol.found {
   padding: 9px 9px 9px 16px;
   max-width: 94vw;
 }
-#court .tally span {
+:is(#court, #kicks) .tally span {
   display: grid;
   line-height: 1.2;
 }
-#court .tally b {
+:is(#court, #kicks) .tally b {
   font-size: 15px;
   white-space: nowrap;
 }
-#court .tally small {
+:is(#court, #kicks) .tally small {
   color: #d5dfe3;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-#courtPips {
+:is(#courtPips, #kickPips) {
   display: flex;
   gap: 5px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-#courtPips li {
+:is(#courtPips, #kickPips) li {
   width: 11px;
   height: 11px;
   border-radius: 50%;
   border: 1.5px solid #ffffff73;
   box-sizing: border-box;
 }
-#courtPips .in {
+:is(#courtPips, #kickPips) .in {
   background: #ff8a3c;
   border-color: #ff8a3c;
 }
-#courtPips .out {
+:is(#courtPips, #kickPips) .out {
   background: #ffffff2e;
   border-color: #ffffff2e;
 }
-#courtPips .next {
+:is(#courtPips, #kickPips) .next {
   border-color: #fff;
 }
-#courtEnd {
+:is(#courtEnd, #kickEnd) {
   padding: 7px;
 }
-#courtCall {
+:is(#courtCall, #kickCall) {
   top: calc(max(var(--edge), env(safe-area-inset-top)) + 66px);
   margin: 0;
   padding: 0 12px;
@@ -192,10 +171,10 @@ ol.found {
   transition: opacity .25s;
   pointer-events: none;
 }
-#courtCall.show {
+:is(#courtCall, #kickCall).show {
   opacity: 1;
 }
-#court .shot {
+:is(#court, #kicks) .shot {
   bottom: max(22px, env(safe-area-inset-bottom));
   width: min(340px, 92vw);
   box-sizing: border-box;
@@ -204,10 +183,10 @@ ol.found {
   gap: 10px;
   text-align: center;
 }
-#court [hidden] {
+:is(#court, #kicks) [hidden] {
   display: none !important;
 }
-#court .shot small {
+:is(#court, #kicks) .shot small {
   color: #d5dfe3;
 }
 /* The bar fills while the button is held. The green is where to let go. */
@@ -247,7 +226,7 @@ ol.found {
   background: #fff;
   box-shadow: 0 0 0 1px #0b1a2880;
 }
-#courtShoot {
+:is(#courtShoot, #kickGo) {
   min-height: 56px;
   justify-content: center;
   gap: 10px;
@@ -257,10 +236,10 @@ ol.found {
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
-#courtShoot:active {
+:is(#courtShoot, #kickGo):active {
   background: #d95f17;
 }
-#court .over {
+:is(#court, #kicks) .over {
   bottom: max(22px, env(safe-area-inset-bottom));
   width: min(330px, 90vw);
   box-sizing: border-box;
@@ -269,38 +248,38 @@ ol.found {
   gap: 9px;
   text-align: center;
 }
-#court .over h3 {
+:is(#court, #kicks) .over h3 {
   margin: 0;
   font-size: 20px;
 }
-#court .over p {
+:is(#court, #kicks) .over p {
   margin: 0 0 4px;
   color: #d5dfe3;
   min-height: 1.2em;
 }
-#court .over button {
+:is(#court, #kicks) .over button {
   min-height: 46px;
   justify-content: center;
 }
 @media (pointer: coarse) {
-  #courtShoot kbd {
+  :is(#courtShoot, #kickGo) kbd {
     display: none;
   }
-  #courtShoot {
+  :is(#courtShoot, #kickGo) {
     min-height: 68px;
   }
 }
 @media (max-height: 520px) {
-  #court .shot {
+  :is(#court, #kicks) .shot {
     left: auto;
     right: max(12px, env(safe-area-inset-right));
     transform: none;
     width: min(250px, 40vw);
   }
-  #court .shot small {
+  :is(#court, #kicks) .shot small {
     display: none;
   }
-  #court .over {
+  :is(#court, #kicks) .over {
     left: auto;
     right: max(12px, env(safe-area-inset-right));
     transform: none;
@@ -308,7 +287,60 @@ ol.found {
     padding: 12px;
     gap: 6px;
   }
-  #court .over button {
+  :is(#court, #kicks) .over button {
     min-height: 38px;
+  }
+}
+
+/* ---- Field goals ---- */
+/* How far out the ball is, and the wind: the arrow points where it blows,
+   with the posts at the top. */
+#kicks .lie {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#kicks .lie b {
+  font-size: 17px;
+}
+#kickWind {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #d5dfe3;
+}
+#kickWind i {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  color: #ffb379;
+}
+#kickWind em {
+  font-style: normal;
+}
+/* The green runs from what the kick needs to where there is too much leg
+   in it, which is red. The bar fills over both. */
+.power s {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background: #e0523f;
+}
+#kicks .power i {
+  z-index: 0;
+  background: #3fae66;
+  box-shadow: none;
+}
+#kicks .power b {
+  z-index: 1;
+  background: #ffffff66;
+  border-right: 3px solid #fff;
+}
+@media (max-height: 520px) {
+  #kicks .lie b {
+    font-size: 15px;
   }
 }

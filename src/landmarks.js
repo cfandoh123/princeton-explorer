@@ -213,8 +213,9 @@ function portico(b, o, f) {
 
 // The seating of a stadium: terraces that fall from the height the survey
 // gives at each outer wall to the edge of the field. Where the survey found
-// no seating behind a wall, a level deck stands in for it.
-function terraces(b, o, ground) {
+// no seating behind a wall, a level deck stands in for it. This is its
+// shape, for drawing it and for whatever may land on it.
+export function seating(o, ground) {
   const field = o.holes[0], [cx, cz] = middle(field)
   const turns = new Set()
   for (let k = 0; k < 150; k++) turns.add(k / 150 * 2 * PI)
@@ -242,7 +243,7 @@ function terraces(b, o, ground) {
     // The survey's heights stand above the ground, which is lower at the
     // field than outside the bowl.
     const low = ground(cx + dx * near, cz + dz * near), high = ground(cx + dx * far, cz + dz * far)
-    return { dx, dz, near, far, rim: o.rim[wall] ?? 0, low, high }
+    return { turn, dx, dz, near, far, rim: o.rim[wall] ?? 0, low, high }
   }).filter((ray) => ray.far > ray.near + 1)
   const tiers = 16, front = 1.2
   const floor = Math.min(...rays.map((ray) => ray.low)) - 1.5
@@ -254,6 +255,29 @@ function terraces(b, o, ground) {
   const level = (ray, k) => ray.rim < 2.6
     ? max(ray.low, ray.high) + max(.4, ray.rim)
     : ray.low + front + (ray.high + ray.rim - ray.low - front) * k / tiers
+  // How high the seating stands at a place. Nothing on the field, or
+  // outside the walls.
+  function at(x, z) {
+    const turn = (atan2(z - cz, x - cx) + 2 * PI) % (2 * PI), reach = Math.hypot(x - cx, z - cz)
+    let low = 0, high = rays.length
+    while (low < high) {
+      const middle = (low + high) >> 1
+      if (rays[middle].turn <= turn) low = middle + 1
+      else high = middle
+    }
+    const one = rays[(low + rays.length - 1) % rays.length], two = rays[low % rays.length]
+    const gap = (two.turn - one.turn + 2 * PI) % (2 * PI)
+    const share = gap > 1e-9 ? ((turn - one.turn + 2 * PI) % (2 * PI)) / gap : 0
+    const mix = (a, b) => a + (b - a) * share
+    const near = mix(one.near, two.near), far = mix(one.far, two.far)
+    if (reach < near || reach > far) return undefined
+    const k = one.rim < 2.6 && two.rim < 2.6 ? 0 : Math.min(tiers, Math.floor((reach - near) / (far - near) * tiers) + 1)
+    return mix(level(one, k), level(two, k))
+  }
+  return { rays, tiers, floor, point, level, at }
+}
+function terraces(b, o, ground) {
+  const { rays, tiers, floor, point, level } = seating(o, ground)
   rays.forEach((one, m) => {
     const two = rays[(m + 1) % rays.length]
     if (one.rim < 2.6 && two.rim < 2.6) {
