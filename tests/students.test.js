@@ -56,7 +56,7 @@ test('what the students say is about Princeton', () => {
   try {
     for (let id = 0; id < studentCount; id++) {
       for (let visit = 0; visit < 6; visit++)
-        for (const weather of [undefined, 'rain', 'after']) said.push(greeting(id, visit, weather))
+        for (const weather of [undefined, 'rain', 'after', 'snow', 'powder']) said.push(greeting(id, visit, weather))
       for (let visit = 0; visit < 3; visit++) {
         const s = { ...student(id), visits: visit, hour: visit ? 9 : 22 }
         chat(s, modal)

@@ -139,6 +139,10 @@ export function greeting(id, visit, weather) {
     return 'I thought I could beat the rain. I’m going back by way of the arches.'
   if (weather === 'after' && (id + visit) % 5 === 0)
     return 'Have you seen the slate roofs since the rain stopped? They all shine.'
+  if (weather === 'snow' && (id + visit) % 3 === 0)
+    return 'If this keeps up there will be sledding on the hill at Whitman tonight.'
+  if (weather === 'powder' && (id + visit) % 4 === 0)
+    return 'Someone built a snowman on Cannon Green overnight. It has a scarf and everything.'
   const topic = id % subjects.length
   const turn = (Math.floor(id / subjects.length) + visit) % 6
   if (turn === 0) return subjects[topic][1]

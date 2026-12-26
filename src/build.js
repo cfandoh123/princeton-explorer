@@ -9,7 +9,8 @@ import { district, clipped, tileBatches, tileMesh } from './distance'
 import { glazing, isIvy, isWindow, reflects } from './glazing'
 import { terrainSampler, groundMesh, regional, horizonGeometry } from './relief'
 import { tree, bark, treeBatches } from './grove'
-import { haze, soil } from './detail'
+import { haze, snowbound, soil } from './detail'
+import { snowPars, snowUniforms } from './season'
 import { fabric, facade, parapet, partFabric } from './walls'
 import { chimneys, dormers, gableEnds, gableWall, roof } from './roofs'
 import { arch, crownOf, turret } from './gothic'
@@ -75,14 +76,23 @@ function painted(level, flat = true) {
     shader.uniforms.lamps = nightLight
     shader.uniforms.poolsMap = poolsMap
     shader.uniforms.grain = { value: grain() }
+    snowUniforms(shader)
     shader.vertexShader = 'varying vec3 paintPoint;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\npaintPoint=position;')
-    shader.fragmentShader = poolShader + 'uniform float lamps; uniform sampler2D grain; varying vec3 paintPoint;\n' +
+    shader.fragmentShader = poolShader + snowPars + 'uniform float lamps; uniform sampler2D grain; varying vec3 paintPoint;\n' +
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
-        `outgoingLight*=1.+(1.-smoothstep(30.,140.,length(vViewPosition)))*
+        `vec3 falls=outgoingLight/max(diffuseColor.rgb,vec3(.03))+lamps*poolLight(paintPoint)*poolColor(paintPoint);
+        outgoingLight*=1.+(1.-smoothstep(30.,140.,length(vViewPosition)))*
           (.16*(texture2D(grain,paintPoint.xz*.758).r-.5)+.1*(texture2D(grain,paintPoint.xz*.109).a-.5));
         outgoingLight+=lamps*poolLight(paintPoint)*diffuseColor.rgb*poolColor(paintPoint);
+        if(snowLying>0.){
+          // Snow covers a carpet and its lines as it does a lawn.
+          vec4 broad=texture2D(grain,paintPoint.xz*.0207),mottle=texture2D(grain,paintPoint.xz*.139);
+          float drift=smoothstep(.28,.72,.6*broad.a+.4*mottle.a);
+          outgoingLight=mix(outgoingLight,snowLit(falls*snowColour)*(1.+.06*(mottle.a-.5)+.05*(broad.a-.5)),
+            smoothstep(drift-.14,drift+.05,snowLying*1.1));
+        }
         #include <opaque_fragment>`)
   }
   return paint
@@ -743,7 +753,10 @@ export function horizon(scene, terrain) {
   const g = horizonGeometry(terrain, regional(terrain))
   surveyNormals(g)
   const material = new T.MeshLambertMaterial({ vertexColors: true })
-  material.onBeforeCompile = haze
+  material.onBeforeCompile = (shader) => {
+    haze(shader)
+    snowbound(shader)
+  }
   const land = new T.Mesh(g, material)
   land.userData.horizon = true
   tileMesh(scene, land, 12000)

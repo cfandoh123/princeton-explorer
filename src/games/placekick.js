@@ -8,6 +8,7 @@ import {
   spotFor, sweep, windFor,
 } from './kicking'
 import { goalFrame, gridiron, powers } from '../fields'
+import { snow } from '../season'
 import { best } from './scores'
 import { $, icon } from '../ui'
 import './games.css'
@@ -532,8 +533,12 @@ export function placekick({ scene, p, tiger, enter, leave, sound, surface, night
     shade.scale.setScalar(size.size * (1.1 + .12 * Math.min(height, 12)))
     shade.material.opacity = .34 / (1 + .5 * height)
   }
-  // Draw the aim line for an aim.
+  // Draw the aim line for an aim. A pale line is lost on snow, so there it
+  // is orange, and so is the streak behind the ball.
   function drawGuide(value) {
+    const white = snow.lying.value > .4
+    guide.material.color.set(white ? 0xd9531e : 0xfff0c4)
+    streak.material.color.set(white ? 0xd9531e : 0xfff6dc)
     const { far, ahead, right } = line(value), points = guideShape.attributes.position
     const corner = (i, x, y, z) => {
       world(x, y, z, scratch)

@@ -3,6 +3,7 @@ import { solar, lunar, planets, bodyPosition, skyRotation, starVector } from './
 import { skyGuide } from './skyGuide'
 import { air } from './weather'
 import { presets, weatherKind } from './conditions'
+import { snow } from './season'
 
 export const skyOptions = {
   dark: false, clear: false, names: false, planets: false, lines: false,
@@ -194,7 +195,15 @@ export function atmosphere(scene, sun, ambient, stars, renderer, shadows) {
     ambient.intensity = .85 + day * .63 + moonlight * .22
     ambient.intensity *= 1 + day * (config.ambient - 1)
     ambient.color.set(0x7394d8).lerp(new T.Color(0xc4dcff), day)
+    // Under cloud the light of the sky is grey, not blue.
+    ambient.color.lerp(new T.Color(0x8d94a6).lerp(new T.Color(0xdde1e8), day), .75 * config.cloud)
     ambient.groundColor.set(0x454679).lerp(new T.Color(0xcbbca8), day)
+    // Snow throws the sky's light back up, by day and by night.
+    const lying = snow.lying.value
+    if (lying) {
+      ambient.groundColor.lerp(new T.Color(0x8f9bcb).lerp(new T.Color(0xe3e9f4), day), .8 * lying)
+      ambient.intensity *= 1 + .12 * lying
+    }
     scene.fog.color.set(skyOptions.dark ? 0x111831 : 0x26375e).lerp(new T.Color(0xb6d0ed), day)
     scene.fog.density = config.haze
     if (config.cloud) scene.fog.color.lerp(

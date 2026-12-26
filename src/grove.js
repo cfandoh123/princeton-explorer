@@ -2,7 +2,7 @@ import * as T from 'three'
 import { needles, redwoodLimb } from './redwood'
 import { haze } from './detail'
 import { air } from './weather'
-import { seasonal } from './season'
+import { seasonal, seasonPars, snowPars, snowUniforms } from './season'
 
 const { sin, cos, PI } = Math
 function sheet(size) {
@@ -188,12 +188,26 @@ function crown(kind, rand, fan, forked) {
   let shadow
   if (seasons) {
     shadow = new T.MeshDepthMaterial()
-    shadow.onBeforeCompile = (s) => seasonal(s, bare)
+    shadow.onBeforeCompile = (s) => seasonal(s, bare, false)
     shadow.customProgramCacheKey = () => 'shadow of a crown in season'
   }
   material.onBeforeCompile = (s) => {
     haze(s)
     if (seasons) seasonal(s, bare)
+    else {
+      // An evergreen keeps its needles, and they hold the snow for days.
+      snowUniforms(s)
+      s.fragmentShader = seasonPars + snowPars + s.fragmentShader.replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        float loaded=smoothstep(.3,.8,snowFresh);
+        if(loaded>0.){
+          float heap=.6*seasonNoise(vMapUv*6.)+.4*seasonNoise(vMapUv*23.+7.);
+          // White, whatever the tint of the tree under it.
+          vec3 white=snowColour*min(1.,1.1*dot(vColor.rgb,vec3(.3333)))/max(vColor.rgb,vec3(.05));
+          diffuseColor.rgb=mix(diffuseColor.rgb,white,loaded*smoothstep(.38,.6,heap));
+        }`)
+    }
     s.uniforms.airTime = air.airTime
     s.uniforms.wind = air.wind
     s.vertexShader = 'uniform float airTime; uniform vec2 wind;\n' + s.vertexShader.replace(
@@ -580,6 +594,7 @@ export function tree(b, kind, random, fan = false, forked = false) {
 
 export function bark(s) {
   haze(s)
+  snowUniforms(s)
   s.vertexShader =
     'varying vec3 barkPoint;\n' +
     s.vertexShader.replace(
@@ -588,7 +603,14 @@ export function bark(s) {
     )
   s.fragmentShader =
     'varying vec3 barkPoint;\n' +
+    snowPars +
     s.fragmentShader.replace(
+      '#include <normal_fragment_maps>',
+      `#include <normal_fragment_maps>
+ // New snow lies along the top of every limb for a day or two.
+ float limb=smoothstep(.6,.9,snowFresh)*smoothstep(.3,.7,normalize(normal*mat3(viewMatrix)).y);
+ diffuseColor.rgb=mix(diffuseColor.rgb,snowColour,limb);`,
+    ).replace(
       '#include <color_fragment>',
       `
  #include <color_fragment>

@@ -1,6 +1,7 @@
 import { grain, joints } from './grain'
 import { depthOf, laidPars, laidUniforms, onLayer, tileOf } from './masonry'
 import { receiveBikeShadow } from './bikeShadow'
+import { snowPars, snowUniforms } from './season'
 import * as T from 'three'
 
 // Synthetic panorama for distant reflections. Generated on startup without photos.
@@ -251,6 +252,7 @@ export function glazing(shader) {
   shader.uniforms.grain = { value: grain() }
   shader.uniforms.environmentStrip = { value: environment() }
   laidUniforms(shader)
+  snowUniforms(shader)
   const io = 'varying float pane; varying float leading; varying vec3 pointOnWall; varying vec3 sash;\n'
   shader.vertexShader =
     io +
@@ -293,6 +295,7 @@ export function glazing(shader) {
     joints +
     laidPars +
     barPars +
+    snowPars +
     'uniform sampler2D grain,environmentStrip;\n' +
     shader.fragmentShader.replace(
       '#include <normal_fragment_maps>',
@@ -305,6 +308,24 @@ export function glazing(shader) {
  vec2 bearing=abs(worldN.y)<.74 ? normalize(vec2(-worldN.z,worldN.x)+vec2(1e-5,0.)) : vec2(.933,.97);
  vec2 wall=vec2(dot(pointOnWall.xz,bearing),pointOnWall.y);
  vec2 st=mix(wall,pointOnWall.xz,step(.74,abs(worldN.y)));
+ // Snow lies on whatever faces the sky: roofs, ledges, sills, battlements
+ // and steps. A level surface keeps it as long as the lawns do. A pitched
+ // roof sheds it, the steeper the sooner, and it goes in patches.
+ float snowLie=0.,frozen=0.;
+ if((snowFresh>0.||snowLying>0.)&&worldN.y>.2&&pane<24.5){
+   float level=smoothstep(.86,.97,worldN.y);
+   float holds=mix(snowFresh,max(snowFresh,snowLying),level);
+   float grip=worldN.y+.34*(texture2D(grain,pointOnWall.xz*.043).a-.5)+.14*(texture2D(grain,pointOnWall.xz*.31).a-.5);
+   float least=1.05-.75*holds;
+   snowLie=smoothstep(least-.07,least+.07,grip)*min(1.,holds*5.);
+   // Still water is drawn as a sheet of glass. It freezes, and the wind
+   // sweeps the ice bare in places.
+   if(pane>.5&&pane<1.5&&level>.5){
+     frozen=smoothstep(0.,.35,snowLying);
+     float bare=.6*texture2D(grain,pointOnWall.xz*.0061).a+.4*texture2D(grain,pointOnWall.xz*.0207).a;
+     snowLie*=smoothstep(.42,.56,bare);
+   }
+ }
  // Laid stone, brick and slate each read their own baked picture: which
  // one, where on it, how large one repeat is and how far its faces stand out.
  vec3 lay=vec3(st,-1.);
@@ -339,8 +360,9 @@ export function glazing(shader) {
  }
  vec4 block=texture(masonry,vec3(lay.xy,max(lay.z,0.)));
  float tone=2.*block.r-1.004,warm=2.*block.g-1.004;
+ // Snow buries the courses of a roof.
  if(lay.z>-.5&&relief>0.)
-   normal=tilt(normal,-vViewPosition,run,relief*deep*climb(lay,tile,block.a),faceDirection);
+   normal=tilt(normal,-vViewPosition,run,relief*deep*(1.-snowLie)*climb(lay,tile,block.a),faceDirection);
 `,
     ).replace(
       '#include <opaque_fragment>',
@@ -623,6 +645,14 @@ export function glazing(shader) {
    float bead=1.-smoothstep(.006,.022+fw.y,abs(sash.y-.018));
    outgoingLight*=mix(1.,(.66+.34*jamb)*(.55+.45*head),visible);
    outgoingLight+=visible*bead*vec3(.072,.086,.095)*(1.-.85*lamps);
+ }
+ if(snowLie>0.||frozen>0.){
+   // The light that falls here, whatever lies under the snow.
+   vec3 falls=shaded/max(vColor.rgb,vec3(.03));
+   if(lamps>0.)falls+=lamps*poolLight(pointOnWall)*poolColor(pointOnWall);
+   // Ice is grey and dull, and keeps a little of the sky in it.
+   outgoingLight=mix(outgoingLight,falls*vec3(.47,.53,.58)*(.85+.3*weather.g)+.12*outgoingLight,.85*frozen);
+   outgoingLight=mix(outgoingLight,snowLit(falls*snowColour)*(1.+.06*(tiny.a-.5)+.05*(weather.a-.5)),snowLie);
  }
  #include <opaque_fragment>
 `,

@@ -75,7 +75,7 @@ Basketball, the bonfire and the field goal are also offered when you walk onto t
 
 ## Sky, time and weather
 
-The clock button opens **Sky & time**. Follow live Princeton time, jump to afternoon, sunset or night, or set any date from 1900 to 2100 and speed time up. After dark, windows light up and lamp posts light the walks. The trees and lawns follow the date: blossom in April, colour in late October, fallen leaves in November and bare branches through the winter. **Weather & sound** changes the clouds, rain and wind. For stargazing, choose **Night**, turn on **Dark sky** and the star, planet and constellation names, and open the **Telescope**.
+The clock button opens **Sky & time**. Follow live Princeton time, jump to afternoon, sunset or night, or set any date from 1900 to 2100 and speed time up. After dark, windows light up and lamp posts light the walks. The trees and lawns follow the date: blossom in April, colour in late October, fallen leaves in November and bare branches through the winter. Snow lies from the week before Christmas until early March. A new fall whitens the roofs and loads the branches, the walks are cleared a day later, the lake freezes, and the last of it goes in patches. **Weather & sound** changes the clouds, rain and wind. Choose **Snow** there to watch it fall and settle on any date, and **After snow** for the clear day that follows. For stargazing, choose **Night**, turn on **Dark sky** and the star, planet and constellation names, and open the **Telescope**.
 
 ## Play together
 
@@ -101,7 +101,7 @@ A link can open on a place. Add one of these to the address:
 
 - `#view=x,z,yaw,pitch,height,mode` opens at a point on the campus, in metres east and south of the centre. Mode is 0 to walk, 1 to fly, 2 to bike.
 - `#room=key` opens inside a room, for example `#room=chapel`.
-- `#stargazing`, `#telescope` and `#rain` open on the night sky, the telescope and a shower.
+- `#stargazing`, `#telescope`, `#rain` and `#snow` open on the night sky, the telescope, a shower and a snowfall.
 
 ## Run it yourself
 

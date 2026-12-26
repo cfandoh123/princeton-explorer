@@ -2,10 +2,10 @@ import { poolShader } from './lighting'
 import * as T from 'three'
 import { grain } from './grain'
 import { receiveBikeShadow } from './bikeShadow'
-import { air } from './weather'
+import { air, shelterPars } from './weather'
 import { frame } from './place'
 import { depthOf, laidPars, laidUniforms, onLayer, tileOf } from './masonry'
-import { lawnSeason, season, seasonPars } from './season'
+import { lawnSeason, season, seasonPars, snowPars, snowUniforms } from './season'
 
 // Blend distant blocks into the atmosphere without hiding the skyline.
 export function haze(shader) {
@@ -19,10 +19,23 @@ export function haze(shader) {
   )
 }
 
+// Snow on the country beyond the campus, which is too far off to tell a
+// lawn from a road.
+export function snowbound(shader) {
+  snowUniforms(shader)
+  shader.fragmentShader = snowPars + shader.fragmentShader.replace(
+    '#include <color_fragment>',
+    '#include <color_fragment>\n float farSnow=.92*smoothstep(.1,.7,snowLying);\n diffuseColor.rgb=mix(diffuseColor.rgb,snowColour,farSnow);',
+  ).replace(
+    '#include <opaque_fragment>',
+    'outgoingLight=mix(outgoingLight,snowLit(outgoingLight),farSnow);\n#include <opaque_fragment>',
+  )
+}
+
 // The painted plan gives each square metre its colour. The shader recovers
 // what the colour means: lawn is green, paving is warm, a road is neutral
-// grey and water is blue. It then adds grain, a crisp lawn edge, rain and
-// lamp light.
+// grey and water is blue. It then adds grain, a crisp lawn edge, rain, snow
+// and lamp light.
 export function soil(map, planting, poolsMap, nightLight) {
   const mat = new T.MeshLambertMaterial({ map })
   mat.onBeforeCompile = (s) => {
@@ -36,10 +49,11 @@ export function soil(map, planting, poolsMap, nightLight) {
     s.uniforms.grain = { value: grain() }
     laidUniforms(s)
     s.uniforms.yearDay = season.day
+    snowUniforms(s)
     s.vertexShader = 'varying vec3 terrainPoint;\n' + s.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\nterrainPoint=position;')
-    s.fragmentShader = poolShader + laidPars + seasonPars +
-      'uniform bool wetPass; uniform sampler2D rainField; uniform vec3 tile,skylight,sunward; uniform float damp,airTime,rainfall;\n' +
+    s.fragmentShader = poolShader + laidPars + seasonPars + snowPars + shelterPars +
+      'uniform bool wetPass; uniform vec3 skylight,sunward; uniform float damp,airTime,rainfall;\n' +
       'varying vec3 terrainPoint; uniform sampler2D planting, grain; uniform float night;\n' +
       s.fragmentShader.replace(
         '#include <map_fragment>',
@@ -53,6 +67,8 @@ export function soil(map, planting, poolsMap, nightLight) {
    float pavement=smoothstep(.018,.13,diffuseColor.r-diffuseColor.b);
    vec3 base=diffuseColor.rgb;
    float sharp=1.-smoothstep(25.,150.,dist);
+   // How near the edge of a lawn this is, and on which side of it.
+   float verge=0.,turfSide=0.;
    // Recover a crisp grass/paving boundary from the antialiased plan.
    if(base.g>base.b&&base.r>base.b&&base.g>.145&&base.r<.82){
      float offset=(texture2D(planting,vMapUv).r*255.-128.)/127.;
@@ -61,6 +77,8 @@ export function soil(map, planting, poolsMap, nightLight) {
      float edge=1.-smoothstep(.24,.72,abs(offset));
      base=mix(base,mix(vec3(.62,.57,.48),vec3(.211,.314,.089),blade),edge*sharp);
      pavement=mix(pavement,1.-blade,sharp);
+     verge=edge*sharp;
+     turfSide=blade;
    }
    float lawnMask=smoothstep(.012,.078,base.g-base.r)*(1.-smoothstep(-.01,.045,base.b-base.g));
    float water=smoothstep(.03,.12,base.b-base.r)*smoothstep(-.03,.03,base.b-base.g);
@@ -82,28 +100,44 @@ ${lawnSeason}   // Still water takes its colour from the sky above it.
    // Wet paving is darker underfoot, with a broken sky reflection at
    // grazing angles. No sheen over lawns.
    float film=0.;
+   // Neither rain nor snow reaches the ground under a roof.
+   float under=damp>0.||snowLying>0. ? sheltered(terrainPoint) : 0.;
    if(damp>0.){
      float hard=hardMask*max(.72,pavement);
-     // Suppress wet highlights under canopies. Blend four nearest texels
-     // explicitly so phones do not require linearly filtered float data.
-     float exposure=damp;
-     vec2 cell=(terrainPoint.xz-tile.xy)*tile.z;
-     float edge=max(abs(cell.x-.5),abs(cell.y-.5));
-     if(edge<.48){
-       vec2 ij=cell/tile.z-.5;
-       vec2 o=(floor(ij)+.5)*tile.z;
-       vec2 jump=vec2(tile.z,0.);
-       vec4 heights=vec4(texture2D(rainField,o).r,texture2D(rainField,o+jump.xy).r,
-                         texture2D(rainField,o+jump.yx).r,texture2D(rainField,o+jump.xx).r);
-       vec4 covered=smoothstep(.75,1.35,heights-terrainPoint.y);
-       vec2 w=fract(ij);
-       vec2 pair=mix(covered.xz,covered.yw,w.x);
-       exposure*=1.-.96*mix(pair.x,pair.y,w.y)*(1.-smoothstep(.34,.48,edge));
-     }
+     // Suppress wet highlights under canopies.
+     float exposure=damp*(1.-.96*under);
      film=exposure*hard*sharp;
      base*=1.-exposure*(.094+.215*hard);
    }
    film=max(film,water*.8);
+   // Snow. It lies deep on the lawns and in patches where it is thin. Walks
+   // and roads are covered while it falls and cleared within a day, to wet
+   // paving with a little left behind. Still water freezes under it.
+   float snowHere=0.;
+   if(snowLying>0.){
+     float open=1.-smoothstep(.3,.7,under+.3*(patches.b-.5));
+     float drift=smoothstep(.28,.72,.6*coarse.a+.4*patches.a);
+     float deep=smoothstep(drift-.14,drift+.05,snowLying*1.1)*open;
+     // How far the shovels and the ploughs have got.
+     float cleared=1.-smoothstep(.82,.98,snowFresh);
+     // What they leave: packed patches on a walk, slush along a road.
+     float left=mix(.4*smoothstep(.58,.8,.5*coarse.a+.5*patches.a),.55*smoothstep(.56,.8,patches.a),pavement);
+     // The wind sweeps the ice bare in places.
+     float swept=smoothstep(.42,.56,.6*texture2D(grain,metres*.0061).a+.4*coarse.a);
+     // While it falls a walk is trodden, and shows through.
+     snowHere=deep*(lawnMask+hardMask*mix(.82,left,cleared)+water*swept);
+     float frozen=water*smoothstep(0.,.35,snowLying);
+     base=mix(base,vec3(.47,.53,.58)*(.82+.3*patches.g),.85*frozen);
+     // Cleared paving is wet, and darker for it.
+     base*=1.-.2*cleared*hardMask*open*min(1.,snowLying*2.);
+     vec3 lain=snowColour*(1.+.06*(patches.a-.5)+.05*(coarse.a-.5));
+     // Packed underfoot or churned by wheels, it is greyer.
+     lain*=mix(1.,mix(.72,.88,pavement),hardMask);
+     // What was shovelled off a walk is heaped along its edge.
+     lain*=1.+.05*verge*turfSide*cleared;
+     base=mix(base,lain,snowHere);
+     film*=(1.-snowHere)*(1.-.75*frozen);
+   }
    diffuseColor.rgb=base;
   `,
       ).replace('#include <normal_fragment_maps>', `
@@ -113,11 +147,22 @@ ${lawnSeason}   // Still water takes its colour from the sky above it.
         if(relief>0.){
           vec2 slope=flagged*${depthOf('flags')}*climb(${onLayer('flags', 'metres')},${tileOf('flags')},flag.a)
             +lawnMask*sharp*.3*(vec2(flecks.b,patches.b)-.5);
+          // Snow buries the joints and the tufts, and lies in soft drifts.
+          slope=slope*(1.-snowHere)+snowHere*sharp*.1*(vec2(patches.a,coarse.a)-.5);
           normal=tilt(normal,-vViewPosition,metres,relief*slope,faceDirection);
         }
       `).replace('#include <opaque_fragment>', `
         float pool=poolLight(terrainPoint);
         outgoingLight+=night*pool*diffuseColor.rgb*poolColor(terrainPoint);
+        // Its drifts still show at noon, when all of it is as bright as it can be.
+        outgoingLight=mix(outgoingLight,snowLit(outgoingLight)*(1.+.07*(coarse.a-.5)+.04*(patches.a-.5)),snowHere);
+        if(snowHere>.01&&sharp>0.){
+          // New snow glints back at a low sun, a crystal here and there.
+          vec3 toEye=normalize(cameraPosition-terrainPoint);
+          float catches=pow(max(0.,dot(reflect(-toEye,vec3(0.,1.,0.)),sunward)),9.);
+          float sunlit=smoothstep(.03,.25,dot(reflectedLight.directDiffuse,vec3(.333)));
+          outgoingLight+=vec3(.9,.94,1.)*.9*snowHere*sharp*sunlit*catches*smoothstep(.86,.97,flecks.b);
+        }
         float coat=0.;
         if(film>.001){
           vec3 eye=normalize(cameraPosition-terrainPoint);

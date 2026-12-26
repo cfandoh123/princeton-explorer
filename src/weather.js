@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { airflow, presets, visibilityInterval, weatherKind } from './conditions'
+import { settleSnow, snow } from './season'
 
 // Shared uniforms, independent of the terrain material's construction order.
 export const air = {
@@ -7,6 +8,7 @@ export const air = {
   airTime: { value: 0 },
   wind: { value: new T.Vector2() },
   rainShift: { value: new T.Vector2() },
+  snowShift: { value: new T.Vector2() },
   cloudShift: { value: new T.Vector2() },
   overcast: { value: 0 },
   damp: { value: 0 },
@@ -53,6 +55,96 @@ export function canopyField(ground, buildingAt, n = 48) {
     texture.needsUpdate = true
   }
   return { texture, area, update }
+}
+
+// How far a point is under cover, from the same height map: 0 in the open
+// and 1 beneath a roof. Blend the four nearest texels explicitly so phones
+// do not require linearly filtered float data.
+export const shelterPars = `
+uniform sampler2D rainField;
+uniform vec3 tile;
+float sheltered(vec3 point){
+  vec2 cell=(point.xz-tile.xy)*tile.z;
+  float edge=max(abs(cell.x-.5),abs(cell.y-.5));
+  if(edge>=.48)return 0.;
+  vec2 ij=cell/tile.z-.5;
+  vec2 o=(floor(ij)+.5)*tile.z;
+  vec2 jump=vec2(tile.z,0.);
+  vec4 heights=vec4(texture2D(rainField,o).r,texture2D(rainField,o+jump.xy).r,
+                    texture2D(rainField,o+jump.yx).r,texture2D(rainField,o+jump.xx).r);
+  vec4 covered=smoothstep(.75,1.35,heights-point.y);
+  vec2 w=fract(ij);
+  vec2 pair=mix(covered.xz,covered.yw,w.x);
+  return mix(pair.x,pair.y,w.y)*(1.-smoothstep(.34,.48,edge));
+}
+`
+
+// Falling snow: flakes in one call, as the rain is. Each drifts down at its
+// own pace, swaying, and is carried on the wind. They wrap about the eye,
+// and none falls indoors or under a roof.
+export function flurry(scene) {
+  const count = 22000
+  const geometry = new T.BufferGeometry()
+  const points = new Float32Array(count * 3)
+  let seed = 2311
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  for (let i = 0; i < count * 3; i++) points[i] = random()
+  geometry.setAttribute('position', new T.BufferAttribute(points, 3))
+  const material = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: { ...air, ratio: { value: 1 }, tall: { value: 760 } },
+    vertexShader: `
+    uniform sampler2D rainField;
+    uniform vec3 tile;
+    uniform float airTime,ratio,tall;
+    uniform vec2 snowShift;
+    varying float intensity;
+    void main(){
+      vec3 span=vec3(30.,18.,30.);
+      // Three numbers of the flake's own.
+      vec3 own=fract(position*vec3(7.13,5.71,3.37)+position.yzx);
+      float pace=1.+.9*own.x;
+      // The wind carries a flake along with it as it falls.
+      vec3 fall=vec3(snowShift.x,-pace*airTime,snowShift.y);
+      vec3 offset=mod(position*span+fall-cameraPosition,span)-span*.5;
+      // Each flake wanders about its line of fall.
+      float turn=airTime*(.7+own.y)+own.z*6.283;
+      offset.xz+=.28*vec2(sin(turn),cos(turn*.83+own.x*4.));
+      vec3 source=offset+cameraPosition;
+      float height=texture2D(rainField,(source.xz-tile.xy)*tile.z).r;
+      float reach=length(offset);
+      float strength=1.-smoothstep(.72,1.,max(max(abs(offset.x)/15.,abs(offset.z)/15.),abs(offset.y)/9.));
+      intensity=strength*smoothstep(.0,.3,source.y-height)*smoothstep(.5,1.6,reach);
+      vec4 seen=viewMatrix*vec4(source,1.);
+      gl_Position=projectionMatrix*seen;
+      // A flake is drawn a few centimetres across, larger than life, so
+      // that it shows: large close to, a dot far off.
+      float size=(.018+.022*own.z)*.5*tall*projectionMatrix[1][1]/max(.3,-seen.z);
+      // Smaller than a dot, it is drawn as one and fainter.
+      intensity*=min(1.,size*size*.6);
+      gl_PointSize=max(1.4,size)*ratio;
+    }`,
+    fragmentShader: `
+    uniform vec3 skylight;
+    varying float intensity;
+    void main(){
+      vec2 d=gl_PointCoord-.5;
+      float soft=1.-smoothstep(.1,.5,length(d));
+      gl_FragColor=vec4(mix(vec3(.93,.95,.98),skylight,.25),intensity*soft*.85);
+      #include <colorspace_fragment>
+    }`,
+  })
+  const flakes = new T.Points(geometry, material)
+  flakes.frustumCulled = false
+  flakes.renderOrder = 115
+  flakes.name = 'Falling snow'
+  flakes.onBeforeRender = (renderer) => {
+    material.uniforms.ratio.value = renderer.getPixelRatio()
+    material.uniforms.tall.value = renderer.domElement.clientHeight || 760
+  }
+  scene.add(flakes)
+  return flakes
 }
 
 export function shower(scene, terrace = false) {
@@ -127,15 +219,21 @@ export function weatherSystem(scene, ground, buildingAt, options) {
   scene.userData.outdoors = true
   let field,
     spray,
+    flakes,
+    stepped,
     last = 0,
     travel = 0,
     previousWind = options.wind
   // The same world also renders through indoor windows. That camera is
   // offset from the visitor's saved outdoor position, sometimes by a wing.
   scene.onBeforeRender = (_renderer, _scene, cam) => {
-    if (air.damp.value) field.update(cam.position)
+    if (field) field.update(cam.position)
   }
   return {
+    // How many flakes are in the air.
+    get flakes() {
+      return flakes?.visible ? flakes.geometry.drawRange.count : 0
+    },
     step(now, low, busy, shared) {
       const config = presets[weatherKind(options)]
       const seconds = now * 0.001
@@ -150,10 +248,15 @@ export function weatherSystem(scene, ground, buildingAt, options) {
       previousWind = options.wind
       air.cloudShift.value.set(-0.00094 * travel, 0.00034 * travel)
       air.rainShift.value.set((0.57 * travel) % 28, (-0.207 * travel) % 28)
+      air.snowShift.value.set((0.94 * travel) % 30, (-0.34 * travel) % 30)
       air.overcast.value = config.cloud
       air.rainfall.value = config.rain
       air.damp.value = config.wet
-      if (config.wet && !field) {
+      // Snow settles while it falls, and goes when the weather turns.
+      const settling = settleSnow(config.snow, stepped === undefined ? 0 : Math.min(.25, (now - stepped) * .001))
+      stepped = now
+      // Rain and snow both need to know what is under a roof.
+      if ((config.wet || snow.lying.value || snow.fresh.value) && !field) {
         field = canopyField(ground, buildingAt)
         air.rainField.value = field.texture
         air.tile.value = field.area
@@ -163,7 +266,13 @@ export function weatherSystem(scene, ground, buildingAt, options) {
         spray.geometry.setDrawRange(0, low ? 2700 : 5700)
         spray.visible = true
       } else if (spray) spray.visible = false
-      return visibilityInterval(config, options.wind, low, busy)
+      if (config.snowfall) {
+        flakes ??= flurry(scene)
+        flakes.geometry.setDrawRange(0, low ? 7000 : 22000)
+        flakes.visible = true
+      } else if (flakes) flakes.visible = false
+      const interval = visibilityInterval(config, options.wind, low, busy)
+      return settling ? Math.min(interval, low ? 90 : 50) : interval
     },
   }
 }

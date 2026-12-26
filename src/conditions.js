@@ -12,7 +12,7 @@ export const presets = {
   },
   clear: { name: 'Clear', cloud: 0, rain: 0, wet: 0, haze: 0.000045, sunlight: 1, ambient: 1 },
   marine: {
-    name: 'Marine layer',
+    name: 'Overcast',
     cloud: 0.94,
     rain: 0,
     wet: 0.1,
@@ -29,6 +29,30 @@ export const presets = {
     haze: 0.00015,
     sunlight: 0.85,
     ambient: 1.06,
+  },
+  // Snow falls from a low grey sky that hides everything a few hundred
+  // metres off, and lies on all it lands on. Afterwards the sky clears, the
+  // walks are shovelled and the snow stays.
+  snow: {
+    name: 'Snow',
+    cloud: 1,
+    rain: 0,
+    wet: 0.3,
+    haze: 0.0032,
+    sunlight: 0.05,
+    ambient: 1.55,
+    snowfall: 1,
+    snow: { lying: 1, fresh: 1 },
+  },
+  powder: {
+    name: 'After snow',
+    cloud: 0.12,
+    rain: 0,
+    wet: 0.2,
+    haze: 0.00007,
+    sunlight: 1,
+    ambient: 1,
+    snow: { lying: 1, fresh: 0.8 },
   },
 }
 
@@ -49,9 +73,10 @@ export function airflow(seconds, speed) {
 }
 
 export function visibilityInterval(config, wind, low, busy = false) {
-  // Reduce animation cadence while the GPU recovers. Rain still falls.
-  if (busy) return config.rain ? (low ? 166 : 125) : Infinity
-  if (config.rain) return low ? 65 : 33
+  // Reduce animation cadence while the GPU recovers. Rain and snow still fall.
+  const falling = config.rain || config.snowfall
+  if (busy) return falling ? (low ? 166 : 125) : Infinity
+  if (falling) return low ? 65 : 33
   if (!wind) return Infinity
   return low ? 440 : 160
 }

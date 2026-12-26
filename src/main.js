@@ -13,7 +13,7 @@ import { ranges } from './distance'
 import { campusShaders, photographicLight, viewShaders } from './light'
 import { sunShadows } from './shadows'
 import { surfaces } from './masonry'
-import { season, setSeason } from './season'
+import { laySnow, season, setSeason, snow } from './season'
 import { waterEdges } from './water'
 import { fieldOfView } from './lens'
 import { soundtrack } from './music'
@@ -22,7 +22,7 @@ import { atmosphere, skyOptions } from './sky'
 import { weatherSystem } from './weather'
 import { soundscape } from './soundscape'
 import { weatherPanel, weatherSummary } from './weatherPanel'
-import { selectWeather, weatherKind } from './conditions'
+import { presets as weathers, selectWeather, weatherKind } from './conditions'
 import { clock, afternoon, solar, localTime, localDateTime } from './astro'
 import './sky.css'
 import { build, horizon, nightLight } from './build'
@@ -1157,8 +1157,8 @@ function frame(now) {
 }
 // A link can open on a view: #view=x,z,yaw,pitch,height,mode. Height is
 // metres above the ground in flight. Mode is 0 walk, 1 fly, 2 bike.
-// #stargazing, #telescope and #rain open on the night sky, the
-// instrument and a shower. #room=key opens inside a building.
+// #stargazing, #telescope, #rain and #snow open on the night sky, the
+// instrument, a shower and a snowfall. #room=key opens inside a building.
 function visitLink(event) {
   if (social?.link()) return
   const inside = location.hash.match(/^#room=(\w+)$/)
@@ -1187,6 +1187,11 @@ function visitLink(event) {
   } else if (location.hash === '#rain') {
     selectWeather(skyOptions, 'rain')
     skyOptions.wind = 3.5
+  } else if (location.hash === '#snow') {
+    // Snow that has been falling for hours.
+    selectWeather(skyOptions, 'snow')
+    laySnow(weathers.snow.snow)
+    skyOptions.wind = 2
   } else if (event?.type === 'hashchange' && !location.hash) overview()
   drawn = null
   if (view || inside) social?.jump()
@@ -1244,7 +1249,7 @@ if (!dialog.open && new URLSearchParams(location.search).get('photo') === '1') p
 frame(last)
 startup = performance.now()
 // A page test or a console can read where the visitor is and what was built.
-window.explorer = { p, census: ground.census, get mode() { return mode }, rooms, games: play, court, kicker, get social() { return social }, shadows, surfaces, season, ground }
+window.explorer = { p, census: ground.census, get mode() { return mode }, rooms, games: play, court, kicker, get social() { return social }, shadows, surfaces, season, snow, weather, ground }
 $('#loading').remove()
 if (import.meta.env.PROD && !localRooms) saveCampus()
 if (roomReady) roomReady.then(async (available) => {

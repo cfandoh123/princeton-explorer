@@ -25,15 +25,90 @@ export function yearDay(ms) {
   return (eastern - Date.UTC(new Date(eastern).getUTCFullYear(), 0, 1)) / 86400000 + 1
 }
 
-// Shared by every crown, the ivy and the lawns.
-export const season = { day: { value: 172 } }
-export function setSeason(ms) {
-  season.day.value = yearDay(ms)
-}
-
 const ramp = (from, to, x) => {
   const t = Math.min(1, Math.max(0, (x - from) / (to - from)))
   return t * t * (3 - 2 * t)
+}
+
+// Snow, by day of the year, in a winter with more of it than most: a first
+// fall a week before Christmas, a storm late in January and a deeper one a
+// month after. The dates are likely ones, not a record of any one year.
+export const winter = {
+  falls: [[351, 4], [358, 5], [6, 5], [25, 9], [43, 5], [53, 11]], // the day a fall begins, and its inches
+  spell: 1, // days that a fall lasts
+  full: 3, // inches that cover a lawn
+  load: 4, // inches that load every roof and branch
+  hold: 9, // days until the last of a fall has gone from the roofs
+  melt: .1, // inches lost in a day of deep winter
+  settle: .05, // and this share of what lies as well
+  thaw: [48, 70, 1.2], // 17 February to 11 March: the sun gains on the snow, to this many more inches a day
+  settles: 24, // seconds for falling snow to whiten the campus
+  melts: 14, // and for it to go when the weather turns
+}
+// The winter is worked out once, a quarter of a day at a time, from late
+// October when nothing lies.
+const fromDay = 300, perDay = 4
+const sinceAutumn = (day) => (((day - fromDay) % 365) + 365) % 365
+const winterTable = (() => {
+  const w = winter, count = 365 * perDay + 1
+  const depth = new Float32Array(count), fresh = new Float32Array(count)
+  let lies = 0
+  for (let i = 0; i < count; i++) {
+    const t = i / perDay, day = ((fromDay + t - 1) % 365) + 1
+    let falling = 0, newest = 0
+    for (const [begins, inches] of w.falls) {
+      const since = t - sinceAutumn(begins), share = Math.min(1, inches / w.load)
+      if (since < 0) continue
+      if (since < w.spell) falling += inches / w.spell
+      newest = Math.max(newest, share * (since < w.spell ? since / w.spell : Math.max(0, 1 - (since - w.spell) / w.hold)))
+    }
+    depth[i] = lies
+    fresh[i] = newest
+    const melting = w.melt + w.thaw[2] * ramp(w.thaw[0], w.thaw[1], day <= fromDay ? day : 0) + w.settle * lies
+    lies = Math.max(0, lies + (falling - melting) / perDay)
+  }
+  return { depth, fresh }
+})()
+// The snow on a day of the year.
+//   depth  inches lying on open ground
+//   lying  the share of a lawn that is under snow
+//   fresh  how much of the last fall is still on the roofs and branches
+export function snowpack(day) {
+  const at = sinceAutumn(day) * perDay, i = Math.floor(at), mix = at - i
+  const read = (table) => table[i] + (table[i + 1] - table[i]) * mix
+  const depth = read(winterTable.depth)
+  return { depth, lying: ramp(0, winter.full, depth), fresh: read(winterTable.fresh) }
+}
+
+// Shared by every crown, the ivy and the lawns.
+export const season = { day: { value: 172 } }
+// Shared by the ground, the roofs and the trees: how much snow lies, and how
+// much of it is new. `storm` is what the weather has laid down, whatever the
+// calendar says: snow that is falling now, or has just stopped.
+export const snow = { lying: { value: 0 }, fresh: { value: 0 }, storm: { lying: 0, fresh: 0 } }
+export function setSeason(ms) {
+  season.day.value = yearDay(ms)
+  const pack = snowpack(season.day.value)
+  snow.lying.value = Math.max(pack.lying, snow.storm.lying)
+  snow.fresh.value = Math.max(pack.fresh, snow.storm.fresh)
+}
+// The weather lays snow down and takes it away over some seconds, so that a
+// storm can be watched as it settles. `want` is what the weather calls for.
+export function settleSnow(want, seconds) {
+  let moving = false
+  for (const key of ['lying', 'fresh']) {
+    const target = want?.[key] ?? 0, now = snow.storm[key]
+    if (now === target) continue
+    const step = seconds / (target > now ? winter.settles : winter.melts)
+    snow.storm[key] = Math.abs(target - now) <= step ? target : now + Math.sign(target - now) * step
+    moving = true
+  }
+  return moving
+}
+// Snow that has already settled, for a view that opens on it.
+export function laySnow(want) {
+  snow.storm.lying = want?.lying ?? 0
+  snow.storm.fresh = want?.fresh ?? 0
 }
 
 // The state of one tree's leaves on a day. `ahead` is how many days the
@@ -75,6 +150,27 @@ const light = (hex) => {
 }
 export const autumn = { gold: '#e6b02c', orange: '#de7a22', red: '#b93a26', russet: '#93592e', dry: '#7a5a3a' }
 const f = (x) => x.toFixed(1)
+
+// What every snowy surface shares: how much lies and how new it is, and the
+// colour of snow. Fresh snow sends back nearly all the light that falls on
+// it, a little more of the blue than of the red.
+export const snowTone = '#e7ecf4'
+export const snowPars = `
+uniform float snowLying,snowFresh;
+const vec3 snowColour=${light(snowTone)};
+// Snow in full sun is brighter than a screen can show. Ease the brightest
+// of it down towards a ceiling, so that a drift keeps its shape and its
+// shadows under a high sun.
+vec3 snowLit(vec3 lit){
+  float bright=dot(lit,vec3(.2126,.7152,.0722));
+  if(bright<=.66)return lit;
+  return lit*(.66+.25*(1.-exp(-(bright-.66)/.25)))/bright;
+}
+`
+export function snowUniforms(shader) {
+  shader.uniforms.snowLying = snow.lying
+  shader.uniforms.snowFresh = snow.fresh
+}
 
 // What the crowns and the ivy share: the calendar, and a little noise.
 export const seasonPars = `
@@ -141,10 +237,11 @@ export const lawnSeason = `
 // A broadleaved crown through the year. `bare` holds two measures of the
 // same spray: red where a leaf lies and green where a twig runs. The same
 // text serves the picture drawn on screen and the one that casts the
-// crown's shadow.
-export function seasonal(shader, bare) {
+// crown's shadow, which has no colour: `tinted` says which it is.
+export function seasonal(shader, bare, tinted = true) {
   shader.uniforms.yearDay = season.day
   shader.uniforms.bareMap = { value: bare }
+  snowUniforms(shader)
   shader.vertexShader =
     'varying vec4 treeSeed;\n' +
     shader.vertexShader.replace(
@@ -163,10 +260,13 @@ export function seasonal(shader, bare) {
   shader.fragmentShader =
     'varying vec4 treeSeed; uniform sampler2D bareMap;\n' +
     seasonPars +
+    snowPars +
     shader.fragmentShader.replace(
       '#include <map_fragment>',
       `
       vec4 crownTexel=texture2D(map,vMapUv);
+      // New snow lies along every limb and twig for a day or two.
+      float laden=smoothstep(.6,.9,snowFresh);
       if(yearDay<${f(summer[0])}||yearDay>${f(summer[1])}){
         vec2 measure=texture2D(bareMap,vMapUv).rg;
         // How many of the picture's pixels one dot on screen covers.
@@ -197,9 +297,18 @@ export function seasonal(shader, bare) {
           // dots is kept instead, so a winter crown stays a haze of twigs.
           float fine=smoothstep(.7,2.2,dots);
           float dither=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-          crownTexel=vec4(${bark}*(.75+.5*mottle),mix(measure.g,alphaTest+1.15*measure.g-dither,fine));
+          // Under snow a twig is half as thick again.
+          float twig=measure.g*(1.+.55*laden);
+          crownTexel=vec4(${bark}*(.75+.5*mottle),mix(twig,alphaTest+1.15*twig-dither,fine));
         }
       }
+      ${tinted ? `if(laden>0.){
+        // It frosts the whole crown, a little more of it here than there,
+        // and is white whatever the tint of the tree under it.
+        float heap=seasonNoise(vMapUv*5.+treeSeed.xy*29.);
+        vec3 white=snowColour*min(1.,1.1*dot(vColor.rgb,vec3(.3333)))/max(vColor.rgb,vec3(.05));
+        crownTexel.rgb=mix(crownTexel.rgb,white,laden*(.4+.32*heap));
+      }` : ''}
       diffuseColor*=crownTexel;
       `,
     )
