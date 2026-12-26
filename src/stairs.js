@@ -96,7 +96,7 @@ export function stepIndex() {
       }
     return y
   }
-  return { add, height, flight, blocked, pave, landings, solids: createContacts() }
+  return { add, height, flight, blocked, pave, landings, solids: createContacts(), decks: [] }
 }
 
 // Mapped stair centrelines have no reliable riser count. Use the survey
@@ -211,9 +211,30 @@ export function mappedStairs(b, data, survey, terrain) {
   return flights
 }
 
-// Treads raise the walking surface above the terrain mesh beneath them.
+// A visitor on a deck can reach this far up to the deck around them: enough
+// for the slope of it within a camera's length, and less than headroom.
+const deckReach = 1
+// Treads raise the walking surface above the terrain mesh beneath them. A
+// deck, such as a footbridge, is a second surface above the ground, with a
+// way through beneath it. It carries only someone who already stands at its
+// height, which `level` gives: the height of the visitor's feet. With no
+// level set, the surface is the ground under every deck.
 export function walkingSurface(ground, steps) {
-  const height = (x, z) => steps.height(x, z, ground(x, z))
+  const decks = steps.decks ?? []
+  const low = (x, z) => steps.height(x, z, ground(x, z))
+  const height = (x, z) => {
+    let y = low(x, z)
+    const level = height.level
+    if (level === undefined) return y
+    for (const deck of decks) {
+      const top = deck.top(x, z)
+      if (top !== undefined && top > y && top <= level + deckReach) y = top
+    }
+    return y
+  }
+  height.level = undefined
+  height.low = low
+  height.decks = decks
   height.railBlocked = steps.blocked
   height.solids = steps.solids
   return height

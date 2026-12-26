@@ -31,8 +31,9 @@ export function* routeBatches(
     !ground.railBlocked?.(x, z, 0.31) &&
     !wet(x, z, 0.55)
   let checked = 0
-  for (const [points, , kind] of data.paths) {
-    if (kind !== 'footway') continue
+  for (const [points, , kind, , cover] of data.paths) {
+    // Not over a bridge's deck: students keep to the ground.
+    if (kind !== 'footway' || cover === 'span') continue
     for (let i = 1; i < points.length; i++) {
       const [x, z] = points[i - 1],
         [X, Z] = points[i]
@@ -160,10 +161,12 @@ export function walkers(
   const shifts = campusShifts(people, routes)
   let nearby = []
   const probes = new Set()
-  const tick = (time, eye, low, hour, player, button, travel = 0, vehicle = 'walk', floor = ground(player.x, player.z)) => {
+  // Students are on the ground, whatever deck the visitor may stand on.
+  const below = ground.low ?? ground
+  const walk = (time, eye, low, hour, player, button, travel = 0, vehicle = 'walk', floor = ground(player.x, player.z)) => {
     const shift = schedule(hour)
     const bike = vehicle === 'bike'
-    const sameLevel = (x, z) => Math.abs(ground(x, z) - floor) < 1.2
+    const sameLevel = (x, z) => Math.abs(below(x, z) - floor) < 1.2
     ground.peopleBlocked = (x, z, mode, oldX = player.x, oldZ = player.z) => {
       if (mode === 2 && Math.abs(player.pedalSpeed) > 6) return false
       return nearby.some((p) => {
@@ -318,6 +321,16 @@ export function walkers(
       button.textContent = 'Talk to ' + friend.name + ' · T'
     probes.clear()
     return { friend, active }
+  }
+  // While the students move, the ground is the ground under every deck.
+  const tick = (...step) => {
+    const level = ground.level
+    ground.level = undefined
+    try {
+      return walk(...step)
+    } finally {
+      ground.level = level
+    }
   }
   // Where a student is on campus now.
   tick.where = (id) => {

@@ -38,6 +38,7 @@ import { interiors } from './interiors'
 import { gap } from './rooms/sites'
 import { gamesUI } from './games/play'
 import { shootout } from './games/shootout'
+import { bridgePlace } from './bridge'
 import { roomServer, waitForRooms } from './together/availability'
 import { nearestPlace, reportAddress, viewLink } from './report'
 
@@ -183,7 +184,7 @@ const updateSky = atmosphere(scene, sun, sky, stars, renderer, shadows),
   bike = new T.Scene(),
   avatar = avatars(cam, scene, bike),
   map = drawMap(data),
-  named = landmarks(data),
+  named = [...landmarks(data), bridgePlace(ground)],
   route = tour(named)
 prepare(viewShaders(scene.children.slice(sceneStart)))
 if (!lightweight(graphics.level)) prepareRiderShadow(renderer, bike)
@@ -303,6 +304,8 @@ const atHome = () => p.x === home.x && p.z === home.z
 const keys = {},
   touch = [0, 0]
 const axis = (a, b) => +!!keys[a] - !!keys[b]
+// Where the visitor stood when the height of their feet was last taken.
+let stood = [0, 0]
 const blocked = (x, z, y) => obstruction(buildingAt, wet, ground, x, z, y, mode === 2 && y === undefined)
 const bikeBlocked = (x, z, wheel) => obstruction(buildingAt, wet, ground, x, z, undefined, !wheel, wheel)
 // A rider also stops for a student in the way, unless going fast enough to knock them over.
@@ -332,6 +335,12 @@ function setMode(m) {
   p.flightArm = undefined
   stopRolling(p)
   p.seat = null
+  // Coming down from flight over a bridge's deck, land on the deck.
+  if (mode === 1 && m !== 1) {
+    ground.level = undefined
+    ground.level = ground(p.x, p.z) + p.alt
+    stood = [p.x, p.z]
+  }
   mode = m
   if (m !== 1) {
     if (atHome()) Object.assign(p, place.start)
@@ -923,6 +932,9 @@ function frame(now) {
       cam.updateProjectionMatrix()
     }
   }
+  // A visitor who was put somewhere else since the last frame stands on the
+  // ground there, under any deck.
+  if (ground.level !== undefined && Math.hypot(p.x - stood[0], p.z - stood[1]) > 4) ground.level = undefined
   const oldYaw = p.yaw
   p.yaw += axis('ArrowRight', 'ArrowLeft') * dt * 1.8
   p.pitch = T.MathUtils.clamp(
@@ -1009,6 +1021,10 @@ function frame(now) {
     p.alt = Math.max(p.alt, roofAt(under, p.x, p.z) - groundY + 2)
   }
   const floor = supportedHeight(p, ground(p.x, p.z), dt)
+  // Where the visitor's feet are, which decides whether a bridge's deck
+  // carries them or they pass beneath it. In flight there is no such level.
+  ground.level = mode === 1 || rooms.inside ? undefined : floor
+  stood = [p.x, p.z]
   cam.position.set(p.x, floor + (mode === 1 ? p.alt : 1.77), p.z)
   cam.rotation.set(p.pitch, -p.yaw, 0, 'YXZ')
   const distance = Math.hypot(p.x - startX, p.z - startZ)
@@ -1208,7 +1224,7 @@ if (!dialog.open && new URLSearchParams(location.search).get('photo') === '1') p
 frame(last)
 startup = performance.now()
 // A page test or a console can read where the visitor is and what was built.
-window.explorer = { p, census: ground.census, get mode() { return mode }, rooms, games: play, court, get social() { return social }, shadows, surfaces, season }
+window.explorer = { p, census: ground.census, get mode() { return mode }, rooms, games: play, court, get social() { return social }, shadows, surfaces, season, ground }
 $('#loading').remove()
 if (import.meta.env.PROD && !localRooms) saveCampus()
 if (roomReady) roomReady.then(async (available) => {

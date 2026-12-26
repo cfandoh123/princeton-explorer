@@ -29,6 +29,8 @@ The campus opens in flight. Switch between **Walk**, **Fly** and **Bike** with t
 | Help | H |
 | Menu, or leave a room | Esc |
 
+Streicker Bridge, the footbridge over Washington Road, can be walked and cycled across from Icahn Laboratory to Jadwin Hall and Frick Chemistry Laboratory, and the road passes beneath it. Switch from **Fly** to **Walk** above its deck to land on it.
+
 On a phone or tablet, drag the joystick to move and push it past its top edge to sprint. Swipe the scene to look around. The two arrow buttons climb and descend in flight. Prompts such as **Go inside** and **Talk** appear as buttons to tap.
 
 ## Finding places
@@ -118,7 +120,7 @@ This serves the game with its own room server at http://127.0.0.1:4201. Open it 
 
 ## How accurate it is
 
-Building outlines, paths and trees come from OpenStreetMap. Ground levels and most building heights are measured from a 2015 air survey, so buildings finished since then use estimated heights. Room sizes and furniture are estimates, and no interior is a survey of the real room.
+Building outlines, paths and trees come from OpenStreetMap. Ground levels and most building heights are measured from a 2015 air survey, so buildings finished since then use estimated heights. Room sizes and furniture are estimates, and no interior is a survey of the real room. Streicker Bridge follows its mapped walks and published dimensions; its arch, columns and railings are placed from photographs.
 
 ## Data and credits
 

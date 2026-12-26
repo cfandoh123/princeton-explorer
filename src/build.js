@@ -18,6 +18,7 @@ import { canopySpacing, plantingMask } from './planting'
 import { campusLamps, lampPost } from './lamps'
 import { ivied, ivy } from './ivy'
 import { levelled, mapCourt, outdoorCourt } from './pit'
+import { mapBridge, streickerBridge } from './bridge'
 import { plantingField } from './surfaceBake'
 import { isStreet } from './streets'
 import { bounds, buildingIndex, inside, nearLine } from './geo'
@@ -455,8 +456,9 @@ async function landscape(scene, data, ground, g, steps, compact, pause, prepare,
   // A pavement either side of each street, then walks, then the carriageway.
   for (const [p, w, k] of data.paths) if (isStreet(k) && k !== 'service') line(p, '#c8c2b4', w + 3.6)
   // An archway is paved from wall to wall.
+  // A walk that a bridge's deck carries is not on the ground.
   for (const [p, w, k, , cover] of data.paths)
-    if (!isStreet(k)) line(p, k === 'track' ? '#c3b697' : '#d6ccb9', cover === 'arch' ? passageHalf(w) * 2 + .4 : w + .5)
+    if (!isStreet(k) && cover !== 'span') line(p, k === 'track' ? '#c3b697' : '#d6ccb9', cover === 'arch' ? passageHalf(w) * 2 + .4 : w + .5)
   for (const [p, w, k] of data.paths) if (isStreet(k)) line(p, k === 'service' ? '#868a8c' : '#70767c', w)
   steps.pave(ctx)
   // Plain ground at the rim, which the terrain beyond the frame repeats.
@@ -588,6 +590,7 @@ async function landscape(scene, data, ground, g, steps, compact, pause, prepare,
 
 export async function build(scene, data, terrain, compact, pause, prepare) {
   mapCourt(data)
+  mapBridge(data)
   const survey = levelled(terrainSampler(terrain))
   const g = await assemble(groundMesh(survey, terrainRows), pause),
     grid = terrainGrid(g),
@@ -641,6 +644,7 @@ export async function build(scene, data, terrain, compact, pause, prepare) {
   const lamps = campusLamps(data, paved)
   for (const [x, z] of lamps) lampPost(decor, x, ground(x, z), z)
   outdoorCourt(decor, fixtures)
+  streickerBridge(decor, ground, fixtures)
   const pools = new Batch()
   water(pools, data, ground)
   if (pools.count) {
